@@ -208,10 +208,34 @@ function renderPastProfiles() {
 // INIT
 // ═══════════════════════════════════════════════════════════════
 
+// ═══════════════════════════════════════════════════════════════
+// EMAIL CONFIRMATION NOTICE
+// The confirmation link redirects here with ?verified=<outcome>.
+// ═══════════════════════════════════════════════════════════════
+
+const VERIFY_NOTICES = {
+  '1': 'Email confirmed — sign in to continue.',
+  already: 'That email address is already confirmed — sign in to continue.',
+  expired: 'That confirmation link has expired. Sign in, then resend it from your dashboard.',
+  invalid: 'That confirmation link is not valid. Sign in, then resend it from your dashboard.',
+};
+
+function showVerifyNotice() {
+  const outcome = new URLSearchParams(window.location.search).get('verified');
+  const message = outcome ? VERIFY_NOTICES[outcome] : '';
+  if (!message || !errorsEl) return;
+
+  const notice = document.createElement('p');
+  notice.className = 'pd-verify-notice';
+  notice.textContent = message;
+  errorsEl.appendChild(notice);
+}
+
 function init() {
   initAuthBackground();
   initPasswordToggle();
   renderPastProfiles();
+  showVerifyNotice();
 
   loginForm.addEventListener('submit', handleLogin);
 

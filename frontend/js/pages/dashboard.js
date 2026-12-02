@@ -344,7 +344,7 @@ function showDoubtDetail(doubtId) {
 
   // Top header: category & title
   detailCategory.textContent = doubt.category === 'academic' ? 'ACADEMIC' : 'NON-ACADEMIC';
-  detailTitle.textContent = doubt.description;
+  detailTitle.textContent = doubt.coCode ? `🐞 ${doubt.description}` : doubt.description;
 
   // 1. "WHY THIS IS A GOOD MATCH" Card
   const matchContainer = document.getElementById('detail-match-container') || detailPanel.querySelector('#detail-match-container');
@@ -639,6 +639,9 @@ function showDoubtDetail(doubtId) {
           <button class="reply-submit" id="reply-submit">Reply</button>
         </div>
       </div>
+
+      <!-- React workspace: media, co-code flag, live session request, code answers -->
+      <div data-react-slot="doubt-workspace" data-doubt-id="${escapeHtml(doubt.id)}"></div>
     `;
 
     // Wire action buttons
@@ -1115,6 +1118,8 @@ async function handlePostReply(doubtId, textInput, containerEl) {
 function openModal() {
   // Force reflow then add open class for animation
   modalOverlay.classList.add('modal-overlay--open');
+  // React extras (co-code toggle, attachments) reset themselves on this event.
+  document.dispatchEvent(new CustomEvent('studnt:modal-open'));
   modalErrors.innerHTML = '';
   selectedTags = [];
   selectedCategory = 'academic';
@@ -1174,6 +1179,8 @@ async function handleSubmit() {
   const courseContext = modalCourse.value.trim();
   const urgency = parseInt(modalUrgency.value, 10);
 
+  const extras = window.__STUDNT_DRAFT__ || {};
+
   const doubtData = {
     authorId: currentUser.id,
     category: selectedCategory,
@@ -1181,6 +1188,7 @@ async function handleSubmit() {
     courseContext,
     description,
     urgency,
+    coCode: Boolean(extras.coCode),
   };
 
   const validation = validateDoubt(doubtData);
@@ -1199,13 +1207,17 @@ async function handleSubmit() {
       course: courseContext,
       category: selectedCategory,
       tags: selectedTags,
-      urgency: urgency >= 75 ? 'critical' : urgency >= 50 ? 'high' : urgency >= 25 ? 'medium' : 'low'
+      urgency: urgency >= 75 ? 'critical' : urgency >= 50 ? 'high' : urgency >= 25 ? 'medium' : 'low',
+      coCode: Boolean(extras.coCode),
+      attachmentIds: Array.isArray(extras.attachmentIds) ? extras.attachmentIds : []
     });
     const saved = response.doubt;
     doubt.id = saved.id || saved._id;
     doubt.status = saved.status || 'open';
     doubt.createdAt = new Date(saved.createdAt).getTime();
+    doubt.coCode = Boolean(extras.coCode);
     store.addDoubt(doubt);
+    extras.reset?.();
   } catch (error) {
     modalErrors.innerHTML = '';
     const p = document.createElement('p');
@@ -1388,6 +1400,21 @@ function initNotifications() {
   }
 
   updateNotifBadge();
+  syncServerNotifications();
+  // Session requests and emails are created by the API, so pull them in.
+  setInterval(syncServerNotifications, 20000);
+}
+
+async function syncServerNotifications() {
+  try {
+    const { notifications = [] } = await api.getNotifications();
+    if (!store.mergeServerNotifications(currentUser.id, notifications)) return;
+    updateNotifBadge();
+    const dropdown = document.getElementById('notif-dropdown');
+    if (dropdown && dropdown.style.display === 'block') renderNotifications();
+  } catch (_error) {
+    // Offline or signed out: the local list keeps working as before.
+  }
 }
 
 function renderNotifications() {
@@ -1404,10 +1431,10 @@ function renderNotifications() {
   listEl.innerHTML = notifications.slice(0, 20).map((n) => {
     const timeAgo = getTimeAgo(n.createdAt);
     const readClass = n.read ? '' : 'notif-item--unread';
-    const iconMap = { claim: '🎯', resolve: '✅', rate: '⭐', like: '👍', reply: '💬', best_answer: '🏆' };
+    const iconMap = { claim: '🎯', resolve: '✅', rate: '⭐', like: '👍', reply: '💬', best_answer: '🏆', session_request: '🎧', session_accepted: '✅', general: '🔔' };
     const icon = iconMap[n.type] || '🔔';
     return `
-      <div class="notif-item ${readClass}" data-notif-id="${n.id}" data-doubt-id="${n.doubtId}">
+      <div class="notif-item ${readClass}" data-notif-id="${n.id}" data-doubt-id="${n.doubtId || ''}" data-link="${escapeHtml(n.link || '')}">
         <span class="notif-item__icon">${icon}</span>
         <div class="notif-item__content">
           <div class="notif-item__text">${escapeHtml(n.message)}</div>
@@ -1424,9 +1451,23 @@ function renderNotifications() {
     el.addEventListener('click', () => {
       const notifId = el.dataset.notifId;
       const doubtId = el.dataset.doubtId;
+      const link = el.dataset.link || '';
       store.markNotificationRead(currentUser.id, notifId);
       updateNotifBadge();
-      if (doubtId) showDoubtDetail(doubtId);
+
+      // Room invitations open the live room; doubt links open the detail panel.
+      if (link.includes('room.html')) {
+        window.location.href = /^https?:/i.test(link) ? link : link.replace(/^\//, '');
+        return;
+      }
+
+      if (doubtId) {
+        showDoubtDetail(doubtId);
+      } else if (link.includes('doubt=')) {
+        const target = new URL(link, window.location.href).searchParams.get('doubt');
+        if (target) showDoubtDetail(target);
+      }
+
       document.getElementById('notif-dropdown').style.display = 'none';
     });
   });
@@ -1448,6 +1489,44 @@ function initDetailPanel() {
       }
     });
   }
+}
+
+// ── Email confirmation strip ──
+// Mail only starts once the address is confirmed, so an unconfirmed account gets
+// one quiet strip with a resend button. Nothing else about the page changes.
+function initEmailVerificationNotice() {
+  api.me().then(({ user }) => {
+    if (!user || user.emailVerified) return;
+
+    const panel = document.querySelector('.panel--doubts');
+    const tabs = panel && panel.querySelector('.panel__tabs');
+    if (!panel || !tabs || document.getElementById('email-verify-banner')) return;
+
+    const banner = document.createElement('div');
+    banner.className = 'email-verify';
+    banner.id = 'email-verify-banner';
+    banner.innerHTML = `
+      <span class="email-verify__text">Confirm <strong>${escapeHtml(user.email || 'your email')}</strong> to get notifications by mail. Until then they stay in the bell.</span>
+      <button type="button" class="email-verify__btn" id="email-verify-resend">Resend link</button>
+    `;
+    panel.insertBefore(banner, tabs);
+
+    const btn = banner.querySelector('#email-verify-resend');
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Sending…';
+      try {
+        const result = await api.resendEmailVerification();
+        btn.textContent = result.alreadyVerified ? 'Already confirmed' : 'Link sent';
+      } catch (error) {
+        btn.disabled = false;
+        btn.textContent = 'Try again';
+        console.warn('Could not resend the confirmation link:', error.message);
+      }
+    });
+  }).catch(() => {
+    // Offline or no API session: no strip, exactly as before.
+  });
 }
 
 function init() {
@@ -1474,6 +1553,8 @@ function init() {
       status: d.status || 'open',
       claimedBy: d.claimedBy && (d.claimedBy.id || d.claimedBy._id) ? (d.claimedBy.id || d.claimedBy._id) : d.claimedBy,
       createdAt: new Date(d.createdAt || Date.now()).getTime(),
+      coCode: Boolean(d.coCode),
+      attachments: d.attachments || [],
       claimedAt: null, resolvedAt: null, ratingGiven: null, ratingTimestamp: null
     }));
     store.setDoubts(mapped);
@@ -1488,6 +1569,7 @@ function init() {
   initModal();
   initDetailPanel();
   initNotifications();
+  initEmailVerificationNotice();
 
   logoutBtn.addEventListener('click', () => {
     store.logout();

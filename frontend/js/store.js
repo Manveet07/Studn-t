@@ -186,6 +186,62 @@ export function markNotificationRead(userId, notificationId) {
   setUsers(users);
 }
 
+/**
+ * Merge notifications created on the server into the local cache the bell shows.
+ *
+ * Session requests are written by the API, not by this browser, so without this
+ * they would never appear in the bell. Matching is by type + message so a
+ * notification this client already posted to the API is not listed twice; the
+ * server copy wins because it carries the real id used for "mark read".
+ */
+export function mergeServerNotifications(userId, serverList = []) {
+  const users = getUsers();
+  const idx = users.findIndex((u) => u.id === userId);
+  if (idx === -1) return false;
+
+  const keyOf = (n) => `${n.type || ''}|${String(n.message || '').trim()}`;
+  const merged = new Map();
+  (users[idx].notifications || []).forEach((n) => merged.set(keyOf(n), n));
+
+  let changed = false;
+
+  serverList.forEach((raw) => {
+    if (!raw || !raw.message) return;
+
+    const incoming = {
+      id: raw.id,
+      type: raw.type,
+      message: raw.message,
+      read: Boolean(raw.read),
+      createdAt: raw.createdAt ? new Date(raw.createdAt).getTime() : Date.now(),
+      doubtId: raw.relatedDoubt ? String(raw.relatedDoubt) : null,
+      link: raw.link || '',
+      _fromServer: true,
+    };
+
+    const existing = merged.get(keyOf(incoming));
+
+    if (!existing) {
+      merged.set(keyOf(incoming), incoming);
+      changed = true;
+      return;
+    }
+
+    if (!existing._fromServer || existing.id !== incoming.id) {
+      merged.set(keyOf(incoming), { ...incoming, read: existing.read || incoming.read });
+      changed = true;
+    }
+  });
+
+  if (!changed) return false;
+
+  users[idx].notifications = [...merged.values()]
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    .slice(0, 50);
+  setUsers(users);
+  return true;
+}
+
 export function markAllNotificationsRead(userId) {
   api.markAllNotificationsRead().catch((error) => console.warn('Could not mark notifications read:', error.message));
   const users = getUsers();

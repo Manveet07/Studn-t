@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package studnt.sessions.v1;
+
+// Live-session alerts. A helper requesting a call produces one alert; that
+// alert is pushed to both delivery channels (in-app realtime and email) and is
+// observable as a server stream for diagnostics and future workers.
+service SessionService {
+  // Unary: record the alert and fan it out to every open WatchAlerts stream.
+  rpc NotifySessionRequest(SessionAlert) returns (AlertAck);
+
+  // Server-streaming: every alert that is raised while the caller is connected.
+  rpc WatchAlerts(WatchRequest) returns (stream SessionAlert);
+}
+
+message SessionAlert {
+  string session_id = 1;
+  string room_id = 2;
+  string doubt_id = 3;
+  string doubt_title = 4;
+  string asker_id = 5;
+  string asker_name = 6;
+  string asker_email = 7;
+  string requester_id = 8;
+  string requester_name = 9;
+  string note = 10;
+  string requested_at = 11;
+  string join_path = 12;
+}
+
+message AlertAck {
+  bool accepted = 1;
+  int32 delivered_count = 2;
+  string acknowledged_at = 3;
+}
+
+message WatchRequest {
+  string subscriber = 1;
+}

@@ -16,7 +16,11 @@ const userSchema = new mongoose.Schema({
   leaderboardPoints: { type: Number, default: 0 },
   averageRating: { type: Number, default: 0, min: 0, max: 5 },
   ratingCount: { type: Number, default: 0, min: 0 },
-  avatar: { type: String, default: '' }
+  avatar: { type: String, default: '' },
+  // Set only by clicking the signed link we mail at signup (or resend).
+  // Notifications stay in the bell while this is false — see services/notify.js.
+  emailVerified: { type: Boolean, default: false, index: true },
+  emailVerifiedAt: { type: Date, default: null }
 }, { timestamps: true });
 
 userSchema.set('toJSON', {

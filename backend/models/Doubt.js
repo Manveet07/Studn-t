@@ -10,6 +10,9 @@ const doubtSchema = new mongoose.Schema({
   urgency: { type: String, enum: ['low', 'medium', 'high', 'critical'], default: 'medium' },
   status: { type: String, enum: ['open', 'claimed', 'resolved'], default: 'open', index: true },
   claimedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  // Co-code doubts are flagged so helpers can spot them in the bubble pool.
+  coCode: { type: Boolean, default: false, index: true },
+  attachments: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Attachment' }],
   views: { type: Number, default: 0 },
   ratingGiven: { type: Number, min: 1, max: 5, default: null },
   ratingBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

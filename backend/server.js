@@ -1,7 +1,11 @@
 require('dotenv').config();
+const path = require('node:path');
 const express = require('express');
 const cors = require('cors');
 const connectDB = require('./config/db');
+const storage = require('./storage');
+const { startGrpcServers } = require('./grpc/server');
+const { verifyMailer } = require('./mail/transport');
 
 const app = express();
 app.disable('x-powered-by');
@@ -19,6 +23,11 @@ app.use('/api/doubts', require('./routes/doubts'));
 app.use('/api/replies', require('./routes/replies'));
 app.use('/api/events', require('./routes/events'));
 app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/uploads', require('./routes/uploads'));
+app.use('/api/sessions', require('./routes/sessions'));
+
+// Uploaded files are served from the same origin as the API.
+app.use('/uploads', express.static(storage.rootPath, { maxAge: '7d', fallthrough: true }));
 
 app.use((req, res) => res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` }));
 app.use((err, _req, res, _next) => {
@@ -30,5 +39,20 @@ app.use((err, _req, res, _next) => {
 });
 
 const PORT = process.env.PORT || 5000;
-connectDB().then(() => app.listen(PORT, () => console.log(`Studn't API running at http://localhost:${PORT}`)))
+
+connectDB()
+  .then(async () => {
+    // The gRPC services live in this same process on loopback ports. A failure
+    // here (port already taken) is reported but does not take REST down.
+    try {
+      await startGrpcServers();
+    } catch (error) {
+      console.error('gRPC services failed to start:', error.message);
+    }
+
+    // Reports which mail driver is active; a bad Gmail password is logged, never fatal.
+    await verifyMailer();
+
+    app.listen(PORT, () => console.log(`Studn't API running at http://localhost:${PORT}`));
+  })
   .catch(err => { console.error('Could not start API:', err.message); process.exit(1); });

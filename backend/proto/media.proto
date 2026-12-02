@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package studnt.media.v1;
+
+// Media handling runs over gRPC so the API never buffers an entire upload in
+// the request handler: the browser's file arrives at Express, is handed to this
+// service as a stream of chunks, and the service returns one storage reference.
+service MediaService {
+  // Client-streaming: chunks in, one result out.
+  rpc UploadFile(stream UploadChunk) returns (UploadResult);
+
+  // Unary metadata lookup for a stored object.
+  rpc GetFileMeta(FileRequest) returns (FileMeta);
+}
+
+message UploadChunk {
+  bytes data = 1;
+  // Repeated on every chunk so a stream can be understood from any frame.
+  string filename = 2;
+  string mime = 3;
+  string owner_id = 4;
+  bool last = 5;
+}
+
+message UploadResult {
+  string url = 1;
+  string storage_key = 2;
+  int64 size = 3;
+  string mime = 4;
+  string kind = 5;
+}
+
+message FileRequest {
+  string storage_key = 1;
+}
+
+message FileMeta {
+  string storage_key = 1;
+  int64 size = 2;
+  bool exists = 3;
+}

@@ -66,6 +66,7 @@ exports.list = async (req, res, next) => {
     const doubts = await Doubt.find(filter)
       .populate('author', 'name username avatar reputationScore')
       .populate('claimedBy', 'name username')
+      .populate('attachments')
       .sort({ createdAt: -1 })
       .limit(100);
 
@@ -84,13 +85,34 @@ exports.create = async (req, res, next) => {
       course,
       category,
       tags,
-      urgency
+      urgency,
+      coCode
     } = req.body;
 
     if (!title || String(title).trim().length < 5) {
       return res.status(400).json({
         message: 'Title must be at least 5 characters.'
       });
+    }
+
+    // Attachments are uploaded first (POST /api/uploads) and linked here, so a
+    // failed upload can never leave a doubt pointing at half a file set.
+    const attachmentIds = Array.isArray(req.body.attachmentIds)
+      ? req.body.attachmentIds.slice(0, 10)
+      : [];
+
+    if (attachmentIds.length) {
+      const Attachment = require('../models/Attachment');
+      const owned = await Attachment.countDocuments({
+        _id: { $in: attachmentIds },
+        owner: req.user._id
+      });
+
+      if (owned !== attachmentIds.length) {
+        return res.status(403).json({
+          message: 'You can only attach files you uploaded.'
+        });
+      }
     }
 
     const doubt = await Doubt.create({
@@ -102,13 +124,24 @@ exports.create = async (req, res, next) => {
       tags,
       urgency: ['low', 'medium', 'high', 'critical'].includes(urgency)
         ? urgency
-        : 'medium'
+        : 'medium',
+      coCode: coCode === true || coCode === 'true',
+      attachments: attachmentIds
     });
+
+    if (attachmentIds.length) {
+      const Attachment = require('../models/Attachment');
+      await Attachment.updateMany(
+        { _id: { $in: attachmentIds }, owner: req.user._id },
+        { $set: { doubt: doubt._id } }
+      );
+    }
 
     await doubt.populate(
       'author',
       'name username avatar reputationScore'
     );
+    await doubt.populate('attachments');
 
     res.status(201).json({ doubt });
   } catch (error) {
@@ -125,7 +158,8 @@ exports.getById = async (req, res, next) => {
       { new: true }
     )
       .populate('author', 'name username avatar reputationScore')
-      .populate('claimedBy', 'name username');
+      .populate('claimedBy', 'name username')
+      .populate('attachments');
 
     if (!doubt) {
       return res.status(404).json({
@@ -135,6 +169,7 @@ exports.getById = async (req, res, next) => {
 
     const replies = await Reply.find({ doubt: doubt._id })
       .populate('author', 'name username avatar reputationScore')
+      .populate('attachments')
       .sort({ isBestAnswer: -1, createdAt: 1 });
 
     res.json({ doubt, replies });
@@ -166,7 +201,8 @@ exports.update = async (req, res, next) => {
       'course',
       'category',
       'tags',
-      'urgency'
+      'urgency',
+      'coCode'
     ]) {
       if (req.body[key] !== undefined) {
         doubt[key] = req.body[key];
@@ -231,18 +267,54 @@ exports.addReply = async (req, res, next) => {
       });
     }
 
+    const kind = req.body.kind === 'code' ? 'code' : 'text';
     const text = String(req.body.text || '').trim();
+    const code = kind === 'code' ? String(req.body.code || '').trim() : '';
 
-    if (!text) {
+    if (kind === 'text' && !text) {
       return res.status(400).json({
         message: 'Reply text is required.'
       });
     }
 
+    if (kind === 'code' && !code) {
+      return res.status(400).json({
+        message: 'A code answer needs the solution code.'
+      });
+    }
+
+    if (code.length > 20000) {
+      return res.status(400).json({
+        message: 'Code answer is too long (20,000 characters max).'
+      });
+    }
+
+    const attachmentIds = Array.isArray(req.body.attachmentIds)
+      ? req.body.attachmentIds.slice(0, 10)
+      : [];
+
+    if (attachmentIds.length) {
+      const Attachment = require('../models/Attachment');
+      const owned = await Attachment.countDocuments({
+        _id: { $in: attachmentIds },
+        owner: req.user._id
+      });
+
+      if (owned !== attachmentIds.length) {
+        return res.status(403).json({
+          message: 'You can only attach files you uploaded.'
+        });
+      }
+    }
+
     const reply = await Reply.create({
       doubt: doubt._id,
       author: req.user._id,
-      text
+      kind,
+      text,
+      code,
+      language: kind === 'code' ? String(req.body.language || '').slice(0, 30) : '',
+      attachments: attachmentIds
     });
 
     await reply.populate(

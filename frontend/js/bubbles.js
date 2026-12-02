@@ -114,6 +114,7 @@ export function updateBubbles(doubts, currentUser, matchFn) {
       existing.colors = colors;
       existing.label = truncate(doubt.description, 30);
       existing.urgency = doubt.urgency;
+      existing.coCode = Boolean(doubt.coCode);
       existing.tag = (doubt.tags && doubt.tags[0]) ? doubt.tags[0] : (doubt.category === 'academic' ? 'Academic' : 'Other');
       // Reposition if bubble was placed at fallback (100, 100) when canvas was null
       if (existing.homeX === 100 && existing.homeY === 100 && canvas) {
@@ -142,6 +143,7 @@ export function updateBubbles(doubts, currentUser, matchFn) {
         label: truncate(doubt.description, 30),
         tag,
         urgency: doubt.urgency,
+        coCode: Boolean(doubt.coCode),
         phase: Math.random() * Math.PI * 2,
         spawnTime: Date.now(),
         status: doubt.status,
@@ -208,6 +210,7 @@ function showTooltip(bubble, clientX, clientY) {
       <span style="opacity:0.6;">Match</span>
       <span style="font-weight:600; color:${matchPct > 60 ? '#60a5fa' : matchPct > 30 ? '#93c5fd' : '#8893a4'}">${matchPct}%</span>
     </div>
+    ${bubble.coCode ? '<div style="margin-bottom:2px; color:#fbbf24; font-weight:600;">🐞 Co-code · live help available</div>' : ''}
     <div style="opacity:0.5; font-size:0.6rem; margin-top:4px; border-top:1px solid rgba(255,255,255,0.06); padding-top:4px;">${escapeHtml(truncate(bubble.doubt.description, 60))}</div>
   `;
 
@@ -574,6 +577,14 @@ function drawBubbles(time) {
       ctx.textBaseline = 'middle';
       ctx.fillStyle = `rgba(${colors.glow.join(',')}, ${0.3 + colors.brightness * 0.4})`;
       ctx.fillText(`${matchPct}%`, x, y + radius * 0.55, radius);
+    }
+
+    // Co-code badge — these doubts accept a live debugging session
+    if (b.coCode) {
+      ctx.font = `${Math.max(10, radius * 0.3)}px serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🐞', x + radius * 0.62, y - radius * 0.6);
     }
 
     // Urgency indicator (small dot at top) for high urgency

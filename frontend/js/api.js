@@ -107,6 +107,17 @@ export const api = {
     me: () =>
         apiRequest('/auth/me'),
 
+    // Email ownership: the link in the mailbox hits the API, which redirects to
+    // the login page. Resending needs a signed-in user.
+    verifyEmail: (token) =>
+        apiRequest(`/auth/verify-email?format=json&token=${encodeURIComponent(token)}`),
+
+    resendEmailVerification: () =>
+        apiRequest('/auth/verify-email/resend', {
+            method: 'POST',
+            body: {}
+        }),
+
     // Notifications (stored in MongoDB)
     getNotifications: () => apiRequest('/notifications'),
     createNotification: (notification) => apiRequest('/notifications', { method: 'POST', body: notification }),
@@ -147,13 +158,63 @@ export const api = {
         ),
 
     // Reply APIs
-    addReply: (id, text) =>
+    // Accepts a plain string (existing behaviour) or a payload object for the
+    // new code answers: { kind: 'code', code, language, text, attachmentIds }.
+    addReply: (id, textOrPayload) =>
         apiRequest(
             `/doubts/${encodeURIComponent(id)}/replies`,
             {
                 method: 'POST',
-                body: { text }
+                body: typeof textOrPayload === 'string'
+                    ? { text: textOrPayload }
+                    : textOrPayload
             }
+        ),
+
+    // Media APIs — one file per request, optional doubtId/replyId to link it
+    uploadFile: (file, fields = {}) => {
+        const form = new FormData();
+        form.append('file', file);
+
+        Object.entries(fields).forEach(([key, value]) => {
+            if (value !== undefined && value !== null && value !== '') {
+                form.append(key, value);
+            }
+        });
+
+        return apiRequest('/uploads', { method: 'POST', body: form });
+    },
+
+    // Live session APIs
+    requestSession: (doubtId, note = '') =>
+        apiRequest(
+            `/doubts/${encodeURIComponent(doubtId)}/sessions`,
+            { method: 'POST', body: { note } }
+        ),
+
+    getSessions: (params = '') =>
+        apiRequest(`/sessions${params ? `?${params}` : ''}`),
+
+    getSession: (id) =>
+        apiRequest(`/sessions/${encodeURIComponent(id)}`),
+
+    updateSession: (id, action, mode) =>
+        apiRequest(
+            `/sessions/${encodeURIComponent(id)}`,
+            { method: 'PATCH', body: mode ? { action, mode } : { action } }
+        ),
+
+    // Room transport: one append-only log carries chat, shared code, whiteboard
+    // strokes and WebRTC signalling for a co-code session.
+    getSessionEvents: (id, since = 0) =>
+        apiRequest(
+            `/sessions/${encodeURIComponent(id)}/events?since=${encodeURIComponent(since)}`
+        ),
+
+    postSessionEvent: (id, type, payload = {}) =>
+        apiRequest(
+            `/sessions/${encodeURIComponent(id)}/events`,
+            { method: 'POST', body: { type, payload } }
         ),
 
     voteReply: (id, vote) =>

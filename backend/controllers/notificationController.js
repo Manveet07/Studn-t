@@ -1,4 +1,5 @@
 const Notification = require('../models/Notification');
+const { notifyUser } = require('../services/notify');
 
 exports.listMine = async (req, res, next) => {
   try {
@@ -29,8 +30,18 @@ exports.create = async (req, res, next) => {
     const { recipientId, type, message, link = '', relatedDoubt = null } = req.body;
     if (!recipientId || !type || !String(message || '').trim()) return res.status(400).json({ message: 'recipientId, type and message are required.' });
     if (String(recipientId) === String(req.user._id)) return res.status(400).json({ message: 'You cannot notify yourself.' });
-    const Notification = require('../models/Notification');
-    const notification = await Notification.create({ recipient: recipientId, actor: req.user._id, type: String(type).slice(0, 60), message: String(message).trim().slice(0, 500), link: String(link).slice(0, 300), relatedDoubt });
-    res.status(201).json({ notification });
+
+    // Bell record + email in one call, so every notification the app creates
+    // reaches both surfaces with the same wording.
+    const { notification, mail } = await notifyUser({
+      recipient: recipientId,
+      actor: req.user._id,
+      type,
+      message,
+      link,
+      relatedDoubt
+    });
+
+    res.status(201).json({ notification, mail });
   } catch (error) { next(error); }
 };

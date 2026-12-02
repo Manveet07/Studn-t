@@ -377,6 +377,7 @@ function handleNext() {
       signupNav.style.display = 'none';
       progressSteps.forEach((ps) => ps.classList.add('auth-progress__step--done'));
       if (stepCounter) stepCounter.textContent = 'All done!';
+      showVerificationNote();
     }
     });
   }
@@ -436,6 +437,23 @@ function initBackButton() {
       }
     });
   }
+}
+
+// ── Email confirmation note ──
+// The account works right away, but mail only starts after the address is
+// confirmed, so the success step says where the link went.
+function showVerificationNote() {
+  const success = document.querySelector('[data-step="success"] .auth-success');
+  const btn = document.getElementById('su-go-dashboard');
+  const email = document.getElementById('su-email')?.value?.trim();
+  if (!success || !btn || document.getElementById('su-verify-note')) return;
+
+  const note = document.createElement('p');
+  note.className = 'auth-success__sub';
+  note.id = 'su-verify-note';
+  note.textContent = `We sent a confirmation link to ${email || 'your email'}. `
+    + 'Until you confirm it, notifications stay in your bell and no email is sent.';
+  success.insertBefore(note, btn);
 }
 
 function init() {

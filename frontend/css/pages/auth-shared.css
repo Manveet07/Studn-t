@@ -824,3 +824,15 @@
     font-size: 0.65rem;
   }
 }
+
+/* Email confirmation outcome shown on the login page */
+.pd-verify-notice {
+  margin: 0 0 6px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.08);
+  color: #cbe8fb;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}

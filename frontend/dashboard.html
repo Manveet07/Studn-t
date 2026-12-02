@@ -149,6 +149,8 @@
           <label class="modal__label" for="modal-description">Description</label>
           <textarea class="modal__textarea" id="modal-description" placeholder="Describe your doubt in detail..." rows="3"></textarea>
         </div>
+        <!-- React island: co-code flag + screenshots/files (new features only) -->
+        <div class="modal__field" data-react-slot="doubt-extras"></div>
         <div class="modal__field">
           <label class="modal__label">Urgency</label>
           <input type="hidden" id="modal-urgency" value="37">
@@ -198,5 +200,7 @@
   <script src="js/transitions.js"></script>
   <script type="module" src="js/pages/dashboard.js"></script>
   <script type="module" src="js/cursor.js"></script>
+  <!-- React islands (new features only; mounts into its own host element) -->
+  <script type="module" src="react/dist/studnt-react.js"></script>
 </body>
 </html>
