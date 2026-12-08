@@ -2,21 +2,57 @@ require('dotenv').config();
 const path = require('node:path');
 const express = require('express');
 const cors = require('cors');
+const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const storage = require('./storage');
 const { startGrpcServers } = require('./grpc/server');
-const { verifyMailer } = require('./mail/transport');
+const { startDoubtExpiryJob } = require('./services/doubtExpiry');
 
 const app = express();
 app.disable('x-powered-by');
+// FRONTEND_ORIGIN may list deployed origins; local development is served from
+// either 127.0.0.1 or localhost, so both loopback forms are always allowed.
+// Without this, opening the page at localhost:5500 makes every API call fail
+// with a CORS error that the UI can only report as "cannot reach the backend".
+const configuredOrigins = String(process.env.FRONTEND_ORIGIN || '')
+  .split(',')
+  .map((value) => value.trim())
+  .filter(Boolean);
+const LOOPBACK_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+
 app.use(cors({
-  origin: process.env.FRONTEND_ORIGIN ? process.env.FRONTEND_ORIGIN.split(',').map(x => x.trim()) : true,
+  origin(origin, callback) {
+    if (!origin || configuredOrigins.includes(origin) || LOOPBACK_ORIGIN.test(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`Origin ${origin} is not allowed by CORS.`));
+  },
   methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 app.use(express.json({ limit: '1mb' }));
 
-app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: "Studn't API" }));
+// A health check that only says "ok" cannot notice a wedged database. Render's
+// healthcheck would keep a broken instance in rotation forever, so ping Mongo
+// and report 503 when it is unreachable.
+app.get('/api/health', async (_req, res) => {
+  let dbUp = false;
+  try {
+    if (mongoose.connection.readyState === 1 && mongoose.connection.db) {
+      await mongoose.connection.db.admin().ping();
+      dbUp = true;
+    }
+  } catch (error) {
+    dbUp = false;
+  }
+
+  res.status(dbUp ? 200 : 503).json({
+    status: dbUp ? 'ok' : 'degraded',
+    service: "Studn't API",
+    db: dbUp ? 'up' : 'down',
+    uptimeSeconds: Math.round(process.uptime())
+  });
+});
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/doubts', require('./routes/doubts'));
@@ -50,8 +86,8 @@ connectDB()
       console.error('gRPC services failed to start:', error.message);
     }
 
-    // Reports which mail driver is active; a bad Gmail password is logged, never fatal.
-    await verifyMailer();
+    // Expire very old unanswered doubts in the background (and once now).
+    startDoubtExpiryJob();
 
     app.listen(PORT, () => console.log(`Studn't API running at http://localhost:${PORT}`));
   })

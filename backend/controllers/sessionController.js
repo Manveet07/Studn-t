@@ -64,14 +64,21 @@ exports.request = async (req, res, next) => {
 
     const asker = await require('../models/User').findById(doubt.author);
 
-    // Bell record + email (Gmail when configured, console otherwise).
-    const { notification, mail } = await notifyUser({
+    const { notification } = await notifyUser({
       recipient: doubt.author,
       type: 'session_request',
       message: `${req.user.name} wants a live co-code session on "${doubt.title}".`,
       link: `/room.html?session=${session.id}`,
       actor: req.user._id,
-      relatedDoubt: doubt._id
+      relatedDoubt: doubt._id,
+      details: [
+        `Doubt: "${doubt.title}"`,
+        `Requested by: ${req.user.name} (@${req.user.username})`,
+        session.note ? `Their note: "${session.note}"` : '',
+        `Session ID: ${session.id}`,
+        'Accept the request in your dashboard to open the shared room.'
+      ],
+      ctaLabel: 'Review the session request'
     });
 
     const joinPath = `/room.html?session=${session.id}`;
@@ -100,7 +107,7 @@ exports.request = async (req, res, next) => {
 
     await populate(session);
 
-    res.status(201).json({ session, notification, mail, alert, joinPath });
+    res.status(201).json({ session, notification, alert, joinPath });
   } catch (error) {
     next(error);
   }
@@ -160,7 +167,6 @@ exports.update = async (req, res, next) => {
     const isAsker = String(session.asker) === String(req.user._id);
     const isRequester = String(session.requester) === String(req.user._id);
     const action = String(req.body.action || '');
-    let notificationMail = null;
     const mode = ['chat', 'audio', 'video'].includes(req.body.mode) ? req.body.mode : null;
 
     switch (action) {
@@ -175,16 +181,22 @@ exports.update = async (req, res, next) => {
         session.acceptedAt = new Date();
         if (mode) session.mode = mode;
         await session.save();
-        notificationMail = (
-          await notifyUser({
+        const sessionDoubt = await Doubt.findById(session.doubt).select('title').lean();
+        await notifyUser({
             recipient: session.requester,
             type: 'session_accepted',
             message: `${req.user.name} accepted your live session request.`,
             link: `/room.html?session=${session.id}`,
             actor: req.user._id,
-            relatedDoubt: session.doubt
-          })
-        ).mail;
+            relatedDoubt: session.doubt,
+            details: [
+              `Doubt: "${sessionDoubt?.title || 'Live session'}"`,
+              `Accepted by: ${req.user.name} (@${req.user.username})`,
+              `Mode: ${session.mode}`,
+              `Session ID: ${session.id}`
+            ],
+            ctaLabel: 'Join the live room'
+          });
         break;
       }
       case 'decline': {
@@ -198,6 +210,21 @@ exports.update = async (req, res, next) => {
         session.endedAt = new Date();
         session.endedBy = req.user._id;
         await session.save();
+        {
+          const sessionDoubt = await Doubt.findById(session.doubt).select('title').lean();
+          await notifyUser({
+              recipient: session.requester,
+              type: 'session_declined',
+              message: `${req.user.name} declined your live session request.`,
+              link: `dashboard.html?doubt=${session.doubt}`,
+              actor: req.user._id,
+              relatedDoubt: session.doubt,
+              details: [
+                `Doubt: "${sessionDoubt?.title || 'Live session'}"`,
+                'You can still answer the doubt normally or request another session later.'
+              ]
+            });
+        }
         break;
       }
       case 'cancel': {
@@ -211,6 +238,18 @@ exports.update = async (req, res, next) => {
         session.endedAt = new Date();
         session.endedBy = req.user._id;
         await session.save();
+        {
+          const sessionDoubt = await Doubt.findById(session.doubt).select('title').lean();
+          await notifyUser({
+              recipient: session.asker,
+              type: 'session_cancelled',
+              message: `${req.user.name} cancelled the live session request.`,
+              link: `dashboard.html?doubt=${session.doubt}`,
+              actor: req.user._id,
+              relatedDoubt: session.doubt,
+              details: [`Doubt: "${sessionDoubt?.title || 'Live session'}"`]
+            });
+        }
         break;
       }
       case 'end': {
@@ -238,7 +277,7 @@ exports.update = async (req, res, next) => {
     }
 
     await populate(session);
-    res.json({ session, mail: notificationMail });
+    res.json({ session });
   } catch (error) {
     next(error);
   }

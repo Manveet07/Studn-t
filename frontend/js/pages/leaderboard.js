@@ -482,22 +482,41 @@ function updateTopbarRank(rankings) {
    MAIN UPDATE
    ═══════════════════════════════════════════════════════════════ */
 
-export function updateLeaderboard() {
+let leaderboardRequest = 0;
+
+export async function updateLeaderboard() {
   const campus =
     campusFilter === 'mine' && currentUser
       ? currentUser.campus || currentUser.university
       : null;
-  const data = getLeaderboard({
-    timeframe: activeTimeframe,
-    campus,
-    limit: 50,
-  });
-  lastRankings = data.rankings;
-  renderPodium(data.podium, data.totalParticipants);
-  renderRankingsList(data.rankings);
-  updateTopbarRank(data.rankings);
-  if (resetTimerEl) {
-    resetTimerEl.classList.toggle('lb-reset-timer--active', activeTimeframe === TIMEFRAMES.DAILY);
+  const requestId = ++leaderboardRequest;
+
+  try {
+    const data = await getLeaderboard({
+      timeframe: activeTimeframe,
+      campus,
+      limit: 50,
+    });
+
+    // A slower older request must not overwrite a newer timeframe/filter.
+    if (requestId !== leaderboardRequest) return;
+
+    lastRankings = data.rankings;
+    renderPodium(data.podium, data.totalParticipants);
+    renderRankingsList(data.rankings);
+    updateTopbarRank(data.rankings);
+    if (resetTimerEl) {
+      resetTimerEl.classList.toggle('lb-reset-timer--active', activeTimeframe === TIMEFRAMES.DAILY);
+    }
+  } catch (error) {
+    if (requestId !== leaderboardRequest) return;
+    lastRankings = [];
+    renderPodium({}, 0);
+    if (emptyState) emptyState.style.display = 'none';
+    if (topbarRankBadge) topbarRankBadge.textContent = '';
+    if (listBody) {
+      listBody.innerHTML = `<div class="activity-empty">Could not load the leaderboard: ${escapeHtml(error.message || 'request failed')}</div>`;
+    }
   }
 }
 

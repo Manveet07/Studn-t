@@ -9,9 +9,7 @@
     "dev": "nodemon server.js",
     "verify:project": "node scripts/verify-project.js",
     "verify:grpc": "node scripts/verify-grpc.js",
-    "verify:room": "node scripts/verify-room.js",
-    "verify:mail": "node scripts/verify-mail.js",
-    "verify:email": "node scripts/verify-email.js"
+    "verify:room": "node scripts/verify-room.js"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
@@ -22,8 +20,7 @@
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",
-    "multer": "^2.5.0",
-    "nodemailer": "^10.6.2"
+    "multer": "^2.5.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"

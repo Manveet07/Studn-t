@@ -5,9 +5,15 @@ const sessionController = require('../controllers/sessionController');
 const router = express.Router();
 router.get('/', controller.list);
 router.post('/', requireAuth, controller.create);
+// Before /:id, or "similar" would be parsed as a doubt id.
+router.get('/similar', controller.similar);
 router.get('/:id', controller.getById);
 router.patch('/:id', requireAuth, controller.update);
+router.delete('/:id', requireAuth, controller.remove);
 router.post('/:id/claim', requireAuth, controller.claim);
+router.post('/:id/release', requireAuth, controller.releaseClaim);
+router.post('/:id/reopen', requireAuth, controller.reopen);
+router.post('/:id/close', requireAuth, controller.close);
 router.post('/:id/replies', requireAuth, controller.addReply);
 router.post('/:id/sessions', requireAuth, sessionController.request);
 router.post('/:id/resolve', requireAuth, controller.resolve);

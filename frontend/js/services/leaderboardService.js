@@ -12,6 +12,7 @@
    ============================================================ */
 
 import * as store from '../store.js';
+import { api } from '../api.js';
 import { createReputationEvent, getRepDelta, REPUTATION_RULES } from '../models.js';
 
 // Timeframe duration constants in milliseconds
@@ -152,106 +153,41 @@ export function assignCompetitionRanks(rankedUsers) {
  * @param {number} [options.limit=50] - Number of ranked entries to return
  * @returns {Object} Leaderboard payload
  */
-export function getLeaderboard({ timeframe = TIMEFRAMES.ALL, campus = null, limit = 50 } = {}) {
-  const users = store.getUsers();
-  const { startTime, endTime } = getTimeframeWindow(timeframe);
-  const events = store.getEventsByDateRange(startTime, endTime);
+/**
+ * Query the leaderboard from the API (not localStorage), reshaped for the UI.
+ * The backend owns ranking, period windows and the campus filter so a fresh
+ * browser sees the same board as everyone else.
+ */
+export async function getLeaderboard({ timeframe = TIMEFRAMES.ALL, campus = null, limit = 50 } = {}) {
+  const data = await api.getLeaderboard({ timeframe, campus: campus || '', limit });
 
-  // Group events by userId
-  const userEventMap = new Map();
-  events.forEach((evt) => {
-    if (!userEventMap.has(evt.userId)) {
-      userEventMap.set(evt.userId, { points: 0, contributions: 0, events: [] });
-    }
-    const record = userEventMap.get(evt.userId);
-    record.points += evt.points || 0;
-    if ((evt.points || 0) > 0 || ['claim', 'resolve', 'best_answer'].includes(evt.action)) {
-      record.contributions += 1;
-    }
-    record.events.push(evt);
-  });
-
-  // Build ranking items for each user
-  let candidates = users.map((user) => {
-    const activity = userEventMap.get(user.id);
-    let points = 0;
-    let contributionsCount = 0;
-
-    if (timeframe === TIMEFRAMES.ALL) {
-      // For all-time: use tracked events if available, otherwise user.leaderboardPoints
-      if (activity && activity.events.length > 0) {
-        points = activity.points;
-        contributionsCount = activity.contributions;
-      } else {
-        points = user.leaderboardPoints || 0;
-        contributionsCount = 0;
-      }
-    } else {
-      // For daily / weekly / monthly: only events within the window count towards period points
-      points = activity ? activity.points : 0;
-      contributionsCount = activity ? activity.contributions : 0;
-    }
-
-    const reputationScore = user.reputationScore !== undefined ? user.reputationScore : 50;
-
-    return {
-      userId: user.id,
-      name: user.name,
-      username: user.username,
-      university: user.university || '',
-      campus: user.campus || '',
-      year: user.year || '',
-      branch: user.branch || '',
-      bio: user.bio || '',
-      avatar: user.avatar || null,
-      reputationScore,
-      points,
-      contributionsCount,
-      createdAt: user.createdAt || 0,
-    };
-  });
-
-  // Only include active contributors who have earned points or contributed in this timeframe
-  candidates = candidates.filter((u) => u.points > 0 || u.contributionsCount > 0);
-
-  // Apply optional campus filter
-  if (campus && campus.trim()) {
-    const campusLower = campus.trim().toLowerCase();
-    candidates = candidates.filter((u) =>
-      (u.campus && u.campus.toLowerCase() === campusLower) ||
-      (u.university && u.university.toLowerCase() === campusLower)
-    );
-  }
-
-  // Multi-key sort:
-  // 1. points DESC
-  // 2. reputationScore DESC
-  // 3. contributionsCount DESC
-  // 4. createdAt ASC (seniority tiebreak)
-  candidates.sort((a, b) => {
-    if (b.points !== a.points) return b.points - a.points;
-    if (b.reputationScore !== a.reputationScore) return b.reputationScore - a.reputationScore;
-    if (b.contributionsCount !== a.contributionsCount) return b.contributionsCount - a.contributionsCount;
-    return a.createdAt - b.createdAt;
-  });
-
-  // Assign standard competition ranks (1, 2, 2, 4)
-  const ranked = assignCompetitionRanks(candidates);
-
-  // Top 3 Podium (1st, 2nd, 3rd)
-  const top3 = ranked.slice(0, 3);
-  const podium = {
-    first: top3[0] || null,
-    second: top3[1] || null,
-    third: top3[2] || null,
-  };
+  const rankings = (data.leaderboard || []).map((user, index) => ({
+    userId: user.id || user._id || user.userId,
+    name: user.name || 'Student',
+    username: user.username || '',
+    university: user.university || '',
+    campus: user.campus || '',
+    year: user.year || '',
+    branch: user.branch || '',
+    bio: user.bio || '',
+    avatar: user.avatar || null,
+    reputationScore: user.reputationScore !== undefined ? user.reputationScore : 50,
+    points: user.points !== undefined ? user.points : (user.leaderboardPoints || 0),
+    contributionsCount: user.contributionsCount || 0,
+    rank: user.rank || index + 1,
+    createdAt: user.createdAt ? new Date(user.createdAt).getTime() : 0,
+  }));
 
   return {
     timeframe,
     campusFilter: campus || null,
-    totalParticipants: ranked.length,
-    podium,
-    rankings: ranked.slice(0, limit),
+    totalParticipants: data.totalParticipants !== undefined ? data.totalParticipants : rankings.length,
+    podium: {
+      first: rankings[0] || null,
+      second: rankings[1] || null,
+      third: rankings[2] || null,
+    },
+    rankings,
     generatedAt: Date.now(),
   };
 }
@@ -259,9 +195,9 @@ export function getLeaderboard({ timeframe = TIMEFRAMES.ALL, campus = null, limi
 /**
  * Get current user's personal rank & stats on the leaderboard.
  */
-export function getCurrentUserRank(userId, timeframe = TIMEFRAMES.ALL) {
+export async function getCurrentUserRank(userId, timeframe = TIMEFRAMES.ALL) {
   if (!userId) return null;
-  const board = getLeaderboard({ timeframe, limit: 1000 });
+  const board = await getLeaderboard({ timeframe, limit: 100 });
   const entry = board.rankings.find((r) => r.userId === userId);
   return entry || null;
 }

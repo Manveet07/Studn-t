@@ -6,6 +6,7 @@
    ============================================================ */
 
 import * as store from '../store.js';
+import { api } from '../api.js';
 
 // ── DOM Refs ──
 const nameEl = document.getElementById('profile-name');
@@ -155,7 +156,7 @@ const RING_RADIUS = 26;
 const RING_CIRC = 2 * Math.PI * RING_RADIUS;
 
 function renderSkills(user) {
-  const skills = [...(user.academicSkills || []), ...(user.nonacademicSkills || [])].slice(0, 4);
+  const skills = [...(user.academicSkills || []), ...(user.nonAcademicSkills || [])].slice(0, 4);
   if (skills.length === 0) {
     skillsRings.innerHTML = '<div class="activity-empty">// no skills declared</div>';
     return;
@@ -199,39 +200,30 @@ const ACT_ICONS = {
   badge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.45 1-1 1H7c-.55 0-1-.45-1-1v-2.34"/><path d="M18 14.66V17c0 .55-.45 1-1 1h-2c-.55 0-1-.45-1-1v-2.34"/><path d="M6 9h12a2 2 0 0 1 2 2v1a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6v-1a2 2 0 0 1 2-2Z"/></svg>',
 };
 
-function renderActivity(user, doubts) {
-  const doubtById = new Map(doubts.map((d) => [d.id, d]));
-  const items = [];
+const ACTION_COPY = {
+  claim: { icon: 'solved', tone: 'cyan', title: 'Claimed a doubt' },
+  resolve: { icon: 'solved', tone: 'green', title: 'Solved a doubt' },
+  claim_cancelled: { icon: 'asked', tone: 'orange', title: 'Released a claim' },
+  best_answer: { icon: 'badge', tone: 'orange', title: 'Earned a badge' },
+  reply_liked: { icon: 'answered', tone: 'green', title: 'Answer upvoted' },
+  reply_disliked: { icon: 'answered', tone: 'orange', title: 'Answer downvoted' },
+  asked: { icon: 'asked', tone: 'cyan', title: 'Asked a doubt' },
+};
 
-  // Replies → answered / badge earned
-  store.getReplies()
-    .filter((r) => r.authorId === user.id)
-    .forEach((r) => {
-      const doubt = doubtById.get(r.doubtId);
-      if (r.isBestAnswer) {
-        items.push({ icon: 'badge', tone: 'orange', title: 'Earned a badge', sub: 'Problem Solver — best answer', ts: r.createdAt });
-      }
-      items.push({
-        icon: 'answered',
-        tone: 'green',
-        title: 'Answered a doubt',
-        sub: truncate(doubt ? doubt.description : '', 48),
-        ts: r.createdAt,
-      });
-    });
-
-  // Doubts asked
-  doubts.filter((d) => d.authorId === user.id).forEach((d) => {
-    items.push({ icon: 'asked', tone: 'cyan', title: 'Asked a doubt', sub: truncate(d.description, 48), ts: d.createdAt });
-  });
-
-  // Doubts solved
-  doubts.filter((d) => d.claimedBy === user.id && d.status === 'resolved').forEach((d) => {
-    items.push({ icon: 'solved', tone: 'cyan', title: 'Solved a doubt', sub: truncate(d.description, 48), ts: d.resolvedAt || d.createdAt });
-  });
-
-  items.sort((a, b) => b.ts - a.ts);
-  const top = items.slice(0, 4);
+// Activity comes from the API (ContributionEvent), not localStorage.
+function renderActivity(activity = []) {
+  const top = (Array.isArray(activity) ? activity : [])
+    .map((item) => {
+      const copy = ACTION_COPY[item.action] || { icon: 'answered', tone: 'cyan', title: 'Contribution' };
+      return {
+        icon: copy.icon,
+        tone: copy.tone,
+        title: copy.title,
+        sub: truncate(item.doubtTitle || '', 48),
+        ts: item.createdAt ? new Date(item.createdAt).getTime() : Date.now(),
+      };
+    })
+    .slice(0, 4);
 
   if (top.length === 0) {
     activityList.innerHTML = '<div class="activity-empty">// no activity yet — go help someone!</div>';
@@ -251,7 +243,10 @@ function renderActivity(user, doubts) {
 }
 
 // ── Render Profile ──
-function renderProfile(user) {
+let lastStats = null;
+let lastActivity = [];
+
+function renderProfile(user, stats = null) {
   if (!user) return;
 
   nameEl.textContent = user.name;
@@ -270,12 +265,19 @@ function renderProfile(user) {
   const joinDate = new Date(user.createdAt);
   joinedEl.textContent = joinDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 
+  // Prefer the API's counts; fall back to the local cache only before it loads.
   const doubts = store.getDoubts();
-  const myDoubts = doubts.filter((d) => d.authorId === user.id);
-  const solved = doubts.filter((d) => d.claimedBy === user.id && d.status === 'resolved').length;
-  const solutions = store.getReplies().filter((r) => r.authorId === user.id).length;
+  const fallback = {
+    asked: doubts.filter((d) => d.authorId === user.id).length,
+    solved: doubts.filter((d) => d.claimedBy === user.id && d.status === 'resolved').length,
+    solutions: store.getReplies().filter((r) => r.authorId === user.id).length,
+  };
+  const counts = stats || fallback;
+  const asked = Number(counts.asked || 0);
+  const solved = Number(counts.solved || 0);
+  const solutions = Number(counts.solutions || 0);
 
-  askedEl.textContent = myDoubts.length;
+  askedEl.textContent = asked;
   solvedEl.textContent = solved;
   solutionsEl.textContent = solutions;
 
@@ -292,14 +294,14 @@ function renderProfile(user) {
     : 'Max level reached';
 
   renderBadges({
-    asked: myDoubts.length,
+    asked,
     solved,
     solutions,
     legendary: rep >= 90,
   });
 
   renderSkills(user);
-  renderActivity(user, doubts);
+  renderActivity(lastActivity);
 }
 
 // ── Avatar Upload ──
@@ -344,18 +346,29 @@ function initEditModal() {
     if (e.key === 'Escape' && !editModal.hidden) closeEditModal();
   });
 
-  editSave.addEventListener('click', () => {
+  editSave.addEventListener('click', async () => {
     const name = editName.value.trim();
     const bio = editBio.value.trim();
     if (name.length < 2) {
       editError.textContent = 'Name must be at least 2 characters.';
       return;
     }
-    store.updateUser(editingUser.id, { name, bio });
-    editingUser = { ...editingUser, name, bio };
-    renderProfile(editingUser);
-    setAvatar(editingUser);
-    closeEditModal();
+
+    editSave.disabled = true;
+    editError.textContent = '';
+
+    try {
+      const result = await api.updateProfile({ name, bio });
+      editingUser = { ...editingUser, ...(result.user || { name, bio }) };
+      store.updateUser(editingUser.id, { name, bio });
+      renderProfile(editingUser, lastStats);
+      setAvatar(editingUser);
+      closeEditModal();
+    } catch (error) {
+      editError.textContent = error.message || 'Could not save the profile.';
+    } finally {
+      editSave.disabled = false;
+    }
   });
 }
 
@@ -382,30 +395,28 @@ function initMenu() {
 }
 
 // ── Init ──
-function init() {
-  const params = new URLSearchParams(window.location.search);
-  const viewId = params.get('id');
-  const currentUser = store.getCurrentUser();
-  const viewUser = viewId ? store.getUserById(viewId) : currentUser;
+let viewInitialized = false;
 
-  if (!viewUser) {
-    window.location.href = 'login.html';
-    return;
-  }
-
-  // Show content after auth confirmed
+function applyView(user, isOwn, stats = null, activity = null) {
+  // Show content once auth is confirmed.
   document.querySelector('.profile-shell').style.opacity = '1';
 
-  const isOwn = currentUser && currentUser.id === viewUser.id;
   if (!isOwn) {
     heroActions.style.display = 'none';
     document.getElementById('avatar-edit-label').style.display = 'none';
+  } else {
+    editingUser = { ...user };
   }
 
-  editingUser = isOwn ? currentUser : null;
+  if (activity !== null) lastActivity = Array.isArray(activity) ? activity : [];
+  if (stats) lastStats = stats;
 
-  renderProfile(viewUser);
-  setAvatar(viewUser);
+  renderProfile(user, lastStats);
+  setAvatar(user);
+
+  if (viewInitialized) return;
+  viewInitialized = true;
+
   if (isOwn) {
     initAvatarUpload();
     initEditModal();
@@ -416,6 +427,46 @@ function init() {
     store.logout();
     window.location.href = 'index.html';
   });
+}
+
+async function init() {
+  const params = new URLSearchParams(window.location.search);
+  const viewId = params.get('id');
+  const currentUser = store.getCurrentUser();
+
+  if (!currentUser) {
+    window.location.href = 'login.html';
+    return;
+  }
+
+  const targetId = viewId || currentUser.id;
+  const isOwn = String(targetId) === String(currentUser.id);
+  const cached = store.getUserById(targetId) || (isOwn ? currentUser : null);
+
+  // Paint from cache immediately, then replace it with the API truth.
+  if (cached) applyView(cached, isOwn);
+
+  try {
+    const data = await api.getUserProfile(targetId);
+    let user = { ...(cached || {}), ...(data.user || {}) };
+    user.id = (data.user && data.user.id) || targetId;
+
+    if (isOwn) {
+      try {
+        const me = await api.me();
+        user = { ...user, ...(me.user || {}) };
+        user.id = (me.user && me.user.id) || user.id;
+      } catch (_error) { /* public profile is enough */ }
+
+      store.setUsers([...store.getUsers().filter((u) => u.id !== user.id), user]);
+      store.setCurrentUserId(user.id);
+    }
+
+    applyView(user, isOwn, data.stats, data.activity);
+  } catch (error) {
+    // Keep the cached view if there is one; otherwise the account is unknown.
+    if (!cached) window.location.href = 'login.html';
+  }
 }
 
 if (document.readyState === 'loading') {

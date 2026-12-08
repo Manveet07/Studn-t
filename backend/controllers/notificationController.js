@@ -31,9 +31,8 @@ exports.create = async (req, res, next) => {
     if (!recipientId || !type || !String(message || '').trim()) return res.status(400).json({ message: 'recipientId, type and message are required.' });
     if (String(recipientId) === String(req.user._id)) return res.status(400).json({ message: 'You cannot notify yourself.' });
 
-    // Bell record + email in one call, so every notification the app creates
-    // reaches both surfaces with the same wording.
-    const { notification, mail } = await notifyUser({
+    // Every notification the app creates goes through the same call.
+    const { notification } = await notifyUser({
       recipient: recipientId,
       actor: req.user._id,
       type,
@@ -42,6 +41,6 @@ exports.create = async (req, res, next) => {
       relatedDoubt
     });
 
-    res.status(201).json({ notification, mail });
+    res.status(201).json({ notification });
   } catch (error) { next(error); }
 };

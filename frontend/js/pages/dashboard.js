@@ -39,6 +39,8 @@ const modalCancel = document.getElementById('modal-cancel');
 const modalSubmit = document.getElementById('modal-submit');
 const modalTags = document.getElementById('modal-tags');
 const modalErrors = document.getElementById('modal-errors');
+const modalTitle = document.getElementById('modal-title');
+const modalSimilar = document.getElementById('modal-similar');
 const modalDescription = document.getElementById('modal-description');
 const modalCourse = document.getElementById('modal-course');
 const modalUrgency = document.getElementById('modal-urgency');       // hidden input
@@ -197,7 +199,15 @@ function initDashboardBackground() {
 const MY_DOUBTS_EMPTY_COPY = {
   active: '<strong>No doubts yet</strong><br>Hit the <strong>+</strong> button next to search to post your first doubt.',
   claimed: '<strong>Nothing claimed yet</strong><br>Claim a doubt from the pool to help someone — it will show up here.',
-  solved: '<strong>No resolved doubts yet</strong><br>Doubts you have posted will land here once they are marked resolved.',
+  solved: '<strong>Nothing finished yet</strong><br>Resolved, closed and expired doubts you posted will land here.',
+};
+
+const STATUS_LABELS = {
+  open: 'ACTIVE',
+  claimed: 'CLAIMED',
+  resolved: 'RESOLVED',
+  closed: 'CLOSED',
+  expired: 'EXPIRED',
 };
 
 function renderMyDoubts() {
@@ -212,8 +222,9 @@ function renderMyDoubts() {
       // Doubts claimed by me from others (not my own doubts)
       return d.status === 'claimed' && d.claimedBy === currentUser.id;
     } else {
-      // solved tab: my resolved doubts
-      return d.status === 'resolved' && d.authorId === currentUser.id;
+      // solved tab: finished doubts — resolved, closed because the answer was
+      // found elsewhere, or expired unanswered.
+      return ['resolved', 'closed', 'expired'].includes(d.status) && d.authorId === currentUser.id;
     }
   });
 
@@ -235,9 +246,14 @@ function renderMyDoubts() {
     const firstTag = (d.tags && d.tags[0]) ? d.tags[0] : (d.category === 'academic' ? 'ACADEMIC' : 'OTHER');
     const tagClass = d.category === 'academic' ? 'doubt-card__tag--academic' : 'doubt-card__tag--nonacademic';
     const isResolved = d.status === 'resolved';
-    const dotClass = isResolved ? 'doubt-card__dot--resolved' : 'doubt-card__dot--active';
-    const statusClass = isResolved ? 'doubt-card__status--resolved' : 'doubt-card__status--active';
-    const statusText = isResolved ? 'RESOLVED' : 'ACTIVE';
+    const isClosed = d.status === 'closed' || d.status === 'expired';
+    const dotClass = isResolved
+      ? 'doubt-card__dot--resolved'
+      : (isClosed ? 'doubt-card__dot--closed' : 'doubt-card__dot--active');
+    const statusClass = isResolved || isClosed
+      ? 'doubt-card__status--resolved'
+      : 'doubt-card__status--active';
+    const statusText = STATUS_LABELS[d.status] || 'ACTIVE';
 
     return `
       <div class="doubt-card" data-doubt-id="${d.id}">
@@ -248,7 +264,7 @@ function renderMyDoubts() {
             ${statusText}
           </span>
         </div>
-        <div class="doubt-card__title">${escapeHtml(d.description)}</div>
+        <div class="doubt-card__title">${escapeHtml(d.title || d.description)}</div>
         <div class="doubt-card__bottom">
           <span class="doubt-card__time">${timeAgo}</span>
           <svg class="doubt-card__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
@@ -344,7 +360,8 @@ function showDoubtDetail(doubtId) {
 
   // Top header: category & title
   detailCategory.textContent = doubt.category === 'academic' ? 'ACADEMIC' : 'NON-ACADEMIC';
-  detailTitle.textContent = doubt.coCode ? `🐞 ${doubt.description}` : doubt.description;
+  const doubtHeading = doubt.title || doubt.description;
+  detailTitle.textContent = doubt.coCode ? `🐞 ${doubtHeading}` : doubtHeading;
 
   // 1. "WHY THIS IS A GOOD MATCH" Card
   const matchContainer = document.getElementById('detail-match-container') || detailPanel.querySelector('#detail-match-container');
@@ -430,63 +447,8 @@ function showDoubtDetail(doubtId) {
         </div>
       `;
     } else {
-      // Author's perspective when doubt is open: show target match criteria
-      const tagsList = (doubt.tags || []).join(', ') || (doubt.category === 'academic' ? 'Academic' : 'General');
-      const campusTarget = author?.campus || author?.university || currentUser.campus || currentUser.university || 'Campus Network';
-      const academicTarget = `${author?.branch || currentUser.branch || 'Course'} · ${author?.year || currentUser.year || ''} Year`.trim();
-
-      matchContainer.innerHTML = `
-        <div class="match-card">
-          <div class="match-card__header">
-            <div class="match-card__score-wrap">
-              <span class="match-card__percentage">ROUTING</span>
-              <span class="match-card__match-tag">ACTIVE ENGINE</span>
-            </div>
-            <span class="match-card__label-badge match-card__label-badge--scanning">SCANNING</span>
-          </div>
-          <div class="match-card__bar-wrap">
-            <div class="match-card__bar-fill match-card__bar-fill--pulse"></div>
-          </div>
-          <div class="match-card__title">
-            <span>🔄</span> SEARCHING FOR MATCHES
-          </div>
-          <div class="match-card__list">
-            <div class="match-card__item">
-              <span class="match-card__item-icon">🎯</span>
-              <div class="match-card__item-content">
-                <div class="match-card__item-title">Target Skills: <strong>${escapeHtml(tagsList)}</strong></div>
-                <div class="match-card__item-desc">Matching helpers with declared expertise in these topics</div>
-              </div>
-              <span class="match-card__check match-card__check--scanning">⏳</span>
-            </div>
-            <div class="match-card__item">
-              <span class="match-card__item-icon">🎓</span>
-              <div class="match-card__item-content">
-                <div class="match-card__item-title">Campus Pool: <strong>${escapeHtml(campusTarget)}</strong></div>
-                <div class="match-card__item-desc">Prioritizing peer mentors from your institution</div>
-              </div>
-              <span class="match-card__check match-card__check--scanning">⏳</span>
-            </div>
-            <div class="match-card__item">
-              <span class="match-card__item-icon">📚</span>
-              <div class="match-card__item-content">
-                <div class="match-card__item-title">Academic Alignment: <strong>${escapeHtml(academicTarget)}</strong></div>
-                <div class="match-card__item-desc">Routing to peers and senior mentors in aligned coursework</div>
-              </div>
-              <span class="match-card__check match-card__check--scanning">⏳</span>
-            </div>
-            <div class="match-card__item">
-              <span class="match-card__item-icon">⚡</span>
-              <div class="match-card__item-content">
-                <div class="match-card__item-title">Urgency Priority: <strong>${doubt.urgency}%</strong></div>
-                <div class="match-card__item-desc">Floating prominently in the live doubt pool</div>
-              </div>
-              <span class="match-card__check match-card__check--scanning">⏳</span>
-            </div>
-          </div>
-          <div class="match-card__scan-msg">Looking for the best helpers matching your criteria...</div>
-        </div>
-      `;
+      // The author's own open doubt needs no routing card.
+      matchContainer.innerHTML = '';
     }
 
     // Animate progress bar fill
@@ -514,6 +476,11 @@ function showDoubtDetail(doubtId) {
   const canClaim = doubt.status === 'open' && !isAuthor;
   const canResolve = doubt.status === 'claimed' && isAuthor;
   const canRate = doubt.status === 'resolved' && isAuthor && !doubt.ratingGiven;
+  const canReopen = isAuthor && ['resolved', 'closed', 'expired'].includes(doubt.status);
+  const canClose = isAuthor && ['open', 'claimed'].includes(doubt.status);
+  const canEdit = isAuthor && doubt.status !== 'expired';
+  const canDelete = isAuthor;
+  const canRelease = isClaimer && doubt.status === 'claimed';
 
   // Author info
   let authorHtml = '';
@@ -531,7 +498,7 @@ function showDoubtDetail(doubtId) {
 
   // Claimer info
   let claimerHtml = '';
-  if (claimer && (doubt.status === 'claimed' || doubt.status === 'resolved')) {
+  if (claimer && doubt.claimedBy) {
     claimerHtml = `
       <div class="detail-panel__person">
         <div class="detail-panel__person-avatar detail-panel__person-avatar--helper">${claimer.name.charAt(0).toUpperCase()}</div>
@@ -551,6 +518,10 @@ function showDoubtDetail(doubtId) {
     statusBadge = '<span class="detail-panel__badge detail-panel__badge--claimed">CLAIMED</span>';
   } else if (doubt.status === 'resolved') {
     statusBadge = '<span class="detail-panel__badge detail-panel__badge--resolved">RESOLVED</span>';
+  } else if (doubt.status === 'closed') {
+    statusBadge = '<span class="detail-panel__badge detail-panel__badge--claimed">CLOSED</span>';
+  } else if (doubt.status === 'expired') {
+    statusBadge = '<span class="detail-panel__badge detail-panel__badge--claimed">EXPIRED</span>';
   }
 
   // Rating display
@@ -579,14 +550,45 @@ function showDoubtDetail(doubtId) {
     `;
   }
 
-  // Actions
-  let actionsHtml = '';
+  // Actions: one main action inline, secondary ones behind the ⟮⋯⟯ menu.
+  let primaryActions = '';
   if (canClaim) {
-    actionsHtml = `<button class="detail-panel__btn detail-panel__btn--claim" id="detail-claim">Claim Doubt</button>`;
+    primaryActions += `<button class="detail-panel__btn detail-panel__btn--claim" id="detail-claim">Claim doubt</button>`;
   } else if (canResolve) {
-    actionsHtml = `<button class="detail-panel__btn detail-panel__btn--resolve" id="detail-resolve">Mark as Resolved</button>`;
+    primaryActions += `<button class="detail-panel__btn detail-panel__btn--resolve" id="detail-resolve">Mark resolved</button>`;
   }
-  actionsHtml += `<button class="detail-panel__btn detail-panel__btn--dismiss" id="detail-dismiss">Close</button>`;
+  if (canRelease) {
+    primaryActions += `<button class="detail-panel__btn detail-panel__btn--release" id="detail-release">Cancel claim</button>`;
+  }
+  if (canReopen) {
+    primaryActions += `<button class="detail-panel__btn detail-panel__btn--reopen" id="detail-reopen">Reopen</button>`;
+  }
+
+  let menuItems = '';
+  if (canEdit) {
+    menuItems += `<button type="button" class="detail-menu__item" id="detail-edit" role="menuitem">Edit doubt</button>`;
+  }
+  if (canClose) {
+    menuItems += `<button type="button" class="detail-menu__item detail-menu__item--warn" id="detail-close-doubt" role="menuitem">Found the answer elsewhere</button>`;
+  }
+  if (canDelete) {
+    menuItems += `<button type="button" class="detail-menu__item detail-menu__item--danger" id="detail-delete" role="menuitem">Delete doubt</button>`;
+  }
+
+  const actionsHtml = `
+    <div class="detail-panel__actions detail-panel__actions--compact">
+      ${primaryActions}
+      ${menuItems ? `
+        <div class="detail-menu" id="detail-menu">
+          <button type="button" class="detail-menu__trigger" id="detail-menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="More doubt actions" title="More actions">
+            <span></span><span></span><span></span>
+          </button>
+          <div class="detail-menu__list" id="detail-menu-list" role="menu" hidden>${menuItems}</div>
+        </div>
+      ` : ''}
+      <button type="button" class="detail-panel__btn detail-panel__btn--dismiss detail-panel__btn--icon" id="detail-dismiss" aria-label="Close panel" title="Close panel">✕</button>
+    </div>
+  `;
 
   // Dynamic body container
   const dynamicBody = document.getElementById('detail-dynamic-body') || detailPanel.querySelector('#detail-dynamic-body');
@@ -624,8 +626,37 @@ function showDoubtDetail(doubtId) {
         </div>
       </div>
 
+      ${doubt.description && doubt.description !== doubtHeading ? `
+        <div class="detail-panel__section">
+          <div class="detail-panel__section-label">DESCRIPTION</div>
+          <p class="detail-panel__text">${escapeHtml(doubt.description)}</p>
+        </div>
+      ` : ''}
+
+      ${doubt.closedReason ? `
+        <div class="detail-panel__section">
+          <div class="detail-panel__section-label">CLOSED NOTE</div>
+          <p class="detail-panel__text">${escapeHtml(doubt.closedReason)}</p>
+        </div>
+      ` : ''}
+
       ${ratingHtml ? `<div class="detail-panel__section">${ratingHtml}</div>` : ''}
       ${ratingFormHtml ? `<div class="detail-panel__section">${ratingFormHtml}</div>` : ''}
+
+      ${canEdit ? `
+        <div class="detail-panel__edit" id="detail-edit-form" style="display:none">
+          <label class="detail-panel__edit-label" for="detail-edit-title">Title</label>
+          <input class="modal__input" id="detail-edit-title" maxlength="180" value="${escapeAttr(doubtHeading)}">
+          <label class="detail-panel__edit-label" for="detail-edit-description">Description</label>
+          <textarea class="modal__textarea" id="detail-edit-description" rows="4">${escapeHtml(doubt.description || '')}</textarea>
+          <label class="detail-panel__edit-label" for="detail-edit-course">Course / context</label>
+          <input class="modal__input" id="detail-edit-course" maxlength="120" value="${escapeAttr(doubt.courseContext || '')}">
+          <div class="detail-panel__actions detail-panel__actions--tight">
+            <button class="detail-panel__btn detail-panel__btn--resolve" id="detail-edit-save">Save changes</button>
+            <button class="detail-panel__btn detail-panel__btn--dismiss" id="detail-edit-cancel">Cancel</button>
+          </div>
+        </div>
+      ` : ''}
 
       <div class="detail-panel__actions">
         ${actionsHtml}
@@ -648,6 +679,14 @@ function showDoubtDetail(doubtId) {
     const newClaimBtn = dynamicBody.querySelector('#detail-claim');
     const newResolveBtn = dynamicBody.querySelector('#detail-resolve');
     const newDismissBtn = dynamicBody.querySelector('#detail-dismiss');
+    const newReleaseBtn = dynamicBody.querySelector('#detail-release');
+    const newReopenBtn = dynamicBody.querySelector('#detail-reopen');
+    const newEditBtn = dynamicBody.querySelector('#detail-edit');
+    const newCloseDoubtBtn = dynamicBody.querySelector('#detail-close-doubt');
+    const newDeleteBtn = dynamicBody.querySelector('#detail-delete');
+    const editForm = dynamicBody.querySelector('#detail-edit-form');
+    const editSaveBtn = dynamicBody.querySelector('#detail-edit-save');
+    const editCancelBtn = dynamicBody.querySelector('#detail-edit-cancel');
     const ratingStars = dynamicBody.querySelector('#rating-stars');
 
     if (newClaimBtn) {
@@ -658,6 +697,51 @@ function showDoubtDetail(doubtId) {
     }
     if (newDismissBtn) {
       newDismissBtn.addEventListener('click', hideDoubtDetail);
+    }
+    if (newReleaseBtn) {
+      newReleaseBtn.addEventListener('click', () => handleReleaseClaim(doubtId));
+    }
+    if (newReopenBtn) {
+      newReopenBtn.addEventListener('click', () => handleReopenDoubt(doubtId));
+    }
+    if (newCloseDoubtBtn) {
+      newCloseDoubtBtn.addEventListener('click', () => handleCloseDoubt(doubtId));
+    }
+    if (newDeleteBtn) {
+      newDeleteBtn.addEventListener('click', () => handleDeleteDoubt(doubtId));
+    }
+    if (newEditBtn && editForm) {
+      newEditBtn.addEventListener('click', () => {
+        editForm.style.display = editForm.style.display === 'none' ? 'flex' : 'none';
+      });
+    }
+    if (editSaveBtn) {
+      editSaveBtn.addEventListener('click', () => handleEditDoubt(doubtId, dynamicBody));
+    }
+    if (editCancelBtn && editForm) {
+      editCancelBtn.addEventListener('click', () => { editForm.style.display = 'none'; });
+    }
+
+    // Compact actions menu: only one dropdown is open at a time.
+    const menuTrigger = dynamicBody.querySelector('#detail-menu-trigger');
+    const menuList = dynamicBody.querySelector('#detail-menu-list');
+    if (menuTrigger && menuList) {
+      const closeMenu = () => {
+        menuList.hidden = true;
+        menuTrigger.setAttribute('aria-expanded', 'false');
+      };
+
+      menuTrigger.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const willOpen = menuList.hidden;
+        closeAllActionMenus();
+        menuList.hidden = !willOpen;
+        menuTrigger.setAttribute('aria-expanded', String(willOpen));
+      });
+
+      menuList.querySelectorAll('.detail-menu__item').forEach((item) => {
+        item.addEventListener('click', closeMenu);
+      });
     }
     if (ratingStars) {
       ratingStars.querySelectorAll('.rating-star').forEach((star) => {
@@ -690,6 +774,15 @@ function showDoubtDetail(doubtId) {
 
 function hideDoubtDetail() {
   detailPanel.classList.remove('detail-panel--open');
+  closeAllActionMenus();
+}
+
+function closeAllActionMenus() {
+  document.querySelectorAll('.detail-menu__list').forEach((list) => {
+    list.hidden = true;
+    const trigger = list.parentElement?.querySelector('.detail-menu__trigger');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  });
 }
 
 async function handleClaim(doubtId) {
@@ -814,6 +907,122 @@ async function handleRate(doubtId, rating) {
 }
 
 // ═══════════════════════════════════════════════════════════════
+// ── Doubt lifecycle: delete, reopen, close, cancel claim, edit ──
+
+async function handleDeleteDoubt(doubtId) {
+  if (!window.confirm('Delete this doubt and all of its replies? This cannot be undone.')) return;
+
+  try {
+    await api.deleteDoubt(doubtId);
+  } catch (error) {
+    window.alert(error.message);
+    return;
+  }
+
+  store.removeDoubt(doubtId);
+  hideDoubtDetail();
+  renderMyDoubts();
+  refreshBubbles();
+  updateNotifBadge();
+}
+
+async function handleReopenDoubt(doubtId) {
+  try {
+    await api.reopenDoubt(doubtId);
+  } catch (error) {
+    window.alert(error.message);
+    return;
+  }
+
+  store.updateDoubt(doubtId, {
+    status: 'open',
+    claimedBy: null,
+    claimedAt: null,
+    resolvedAt: null,
+    closedAt: null,
+    closedReason: '',
+    expiredAt: null,
+    reopenedAt: Date.now(),
+  });
+
+  await syncDoubts();
+  showDoubtDetail(doubtId);
+  updateNotifBadge();
+}
+
+async function handleCloseDoubt(doubtId) {
+  const reason = window.prompt(
+    'Close this doubt because you found the answer elsewhere?\n\nOptional note for the helpers:',
+    ''
+  );
+  if (reason === null) return;
+
+  try {
+    await api.closeDoubt(doubtId, reason.trim());
+  } catch (error) {
+    window.alert(error.message);
+    return;
+  }
+
+  store.updateDoubt(doubtId, {
+    status: 'closed',
+    claimedBy: null,
+    claimedAt: null,
+    closedAt: Date.now(),
+    closedReason: reason.trim(),
+  });
+
+  await syncDoubts();
+  showDoubtDetail(doubtId);
+  updateNotifBadge();
+}
+
+async function handleReleaseClaim(doubtId) {
+  if (!window.confirm('Cancel your claim? The doubt goes back to the pool and the claim points are returned.')) return;
+
+  try {
+    await api.releaseDoubt(doubtId);
+  } catch (error) {
+    window.alert(error.message);
+    return;
+  }
+
+  store.updateDoubt(doubtId, { status: 'open', claimedBy: null, claimedAt: null });
+  await syncDoubts();
+  showDoubtDetail(doubtId);
+  updateNotifBadge();
+}
+
+async function handleEditDoubt(doubtId, container) {
+  const titleInput = container.querySelector('#detail-edit-title');
+  const descriptionInput = container.querySelector('#detail-edit-description');
+  const courseInput = container.querySelector('#detail-edit-course');
+
+  const title = (titleInput ? titleInput.value : '').trim();
+  const description = (descriptionInput ? descriptionInput.value : '').trim();
+  const courseContext = (courseInput ? courseInput.value : '').trim();
+
+  if (title.length < 5) {
+    window.alert('Title must be at least 5 characters.');
+    return;
+  }
+  if (description.length < 10) {
+    window.alert('Description must be at least 10 characters.');
+    return;
+  }
+
+  try {
+    await api.updateDoubt(doubtId, { title, description, course: courseContext });
+  } catch (error) {
+    window.alert(error.message);
+    return;
+  }
+
+  store.updateDoubt(doubtId, { title, description, courseContext });
+  await syncDoubts();
+  showDoubtDetail(doubtId);
+}
+
 // REPLY SYSTEM
 // ═══════════════════════════════════════════════════════════════
 
@@ -1127,6 +1336,8 @@ function openModal() {
   updateCategoryTabs();
   modalDescription.value = '';
   modalCourse.value = '';
+  if (modalTitle) modalTitle.value = '';
+  if (modalSimilar) modalSimilar.innerHTML = '';
   modalUrgency.value = 37;
   // Reset picker to Normal
   if (urgencyPickerEl) {
@@ -1161,6 +1372,8 @@ function renderModalTags() {
         selectedTags.push(tag);
         btn.classList.add('modal__tag--selected');
       }
+      // Tags are half of the duplicate signal, so re-check when they change.
+      scheduleSimilarCheck();
     });
   });
 }
@@ -1175,6 +1388,7 @@ function updateCategoryTabs() {
 }
 
 async function handleSubmit() {
+  const title = (modalTitle ? modalTitle.value : '').trim();
   const description = modalDescription.value.trim();
   const courseContext = modalCourse.value.trim();
   const urgency = parseInt(modalUrgency.value, 10);
@@ -1183,6 +1397,7 @@ async function handleSubmit() {
 
   const doubtData = {
     authorId: currentUser.id,
+    title,
     category: selectedCategory,
     tags: selectedTags,
     courseContext,
@@ -1192,6 +1407,11 @@ async function handleSubmit() {
   };
 
   const validation = validateDoubt(doubtData);
+  if (title.length < 5) {
+    validation.errors.unshift('Title must be at least 5 characters.');
+    validation.valid = false;
+  }
+
   if (!validation.valid) {
     modalErrors.innerHTML = validation.errors
       .map((e) => `<p class="modal__error">${e}</p>`)
@@ -1200,9 +1420,10 @@ async function handleSubmit() {
   }
 
   const doubt = createDoubt(doubtData);
+  doubt.title = title;
   try {
     const response = await api.createDoubt({
-      title: `${courseContext ? `${courseContext}: ` : ''}${description.slice(0, 140)}`.slice(0, 180),
+      title: title.slice(0, 180),
       description,
       course: courseContext,
       category: selectedCategory,
@@ -1216,6 +1437,7 @@ async function handleSubmit() {
     doubt.status = saved.status || 'open';
     doubt.createdAt = new Date(saved.createdAt).getTime();
     doubt.coCode = Boolean(extras.coCode);
+    doubt.title = saved.title || title;
     store.addDoubt(doubt);
     extras.reset?.();
   } catch (error) {
@@ -1294,6 +1516,15 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
+function escapeAttr(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // ═══════════════════════════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════════════════════════
@@ -1328,6 +1559,92 @@ function refreshBubbles() {
   renderPool();
 }
 
+// ── Smart doubt search ──
+// Search matches titles, descriptions, tags, course, category and author — not
+// just exact tag text — and understands plurals plus closely related topic words.
+const SEARCH_RELATED_TERMS = {
+  tree: ['tree', 'bst', 'binary', 'traversal', 'heap'],
+  bst: ['bst', 'tree', 'binary', 'traversal'],
+  graph: ['graph', 'bfs', 'dfs', 'dijkstra', 'topological', 'shortest'],
+  list: ['list', 'linked', 'node'],
+  linked: ['linked', 'list', 'node'],
+  array: ['array', 'subarray', 'prefix'],
+  sort: ['sort', 'sorting', 'merge', 'quick', 'bubble', 'insertion', 'heap'],
+  sorting: ['sort', 'sorting', 'merge', 'quick', 'bubble', 'insertion', 'heap'],
+  recursion: ['recursion', 'recursive', 'backtracking', 'dp', 'stack'],
+  recursive: ['recursion', 'recursive', 'backtracking', 'dp'],
+  dp: ['dp', 'dynamic', 'memo', 'tabulation', 'knapsack', 'subsequence'],
+  dynamic: ['dynamic', 'dp', 'programming', 'memo', 'knapsack'],
+  string: ['string', 'substring', 'subsequence', 'palindrome', 'kmp'],
+  stack: ['stack', 'queue', 'deque', 'monotonic'],
+  queue: ['queue', 'deque', 'stack'],
+  hash: ['hash', 'hashing', 'map', 'set', 'dictionary'],
+  sql: ['sql', 'database', 'dbms', 'query', 'join', 'normalization'],
+  dbms: ['dbms', 'database', 'sql', 'transaction', 'normalization'],
+  database: ['database', 'dbms', 'sql', 'query'],
+  oop: ['oop', 'class', 'object', 'inheritance', 'polymorphism', 'abstraction', 'encapsulation'],
+  class: ['class', 'oop', 'object', 'inheritance'],
+  os: ['os', 'operating', 'system', 'process', 'thread', 'deadlock', 'scheduling'],
+  process: ['process', 'thread', 'deadlock', 'scheduling', 'os'],
+  network: ['network', 'networking', 'tcp', 'ip', 'osi', 'http', 'protocol'],
+  networking: ['network', 'networking', 'tcp', 'ip', 'osi', 'http', 'protocol'],
+  math: ['math', 'maths', 'calculus', 'integral', 'derivative', 'matrix', 'probability'],
+  calculus: ['calculus', 'integral', 'derivative', 'limit', 'math'],
+  matrix: ['matrix', 'matrices', 'determinant', 'eigen'],
+  ai: ['ai', 'ml', 'machine', 'learning', 'neural', 'model', 'deep'],
+  ml: ['ml', 'ai', 'machine', 'learning', 'neural', 'model'],
+  python: ['python', 'pandas', 'numpy'],
+  java: ['java', 'spring'],
+  javascript: ['javascript', 'js', 'node', 'react'],
+  react: ['react', 'javascript', 'js', 'frontend'],
+  cpp: ['cpp', 'c++', 'stl'],
+  complexity: ['complexity', 'big', 'time', 'space'],
+  traversal: ['traversal', 'tree', 'graph', 'bfs', 'dfs'],
+};
+
+function stemSearchWord(word) {
+  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) {
+    return word.slice(0, -1);
+  }
+  return word;
+}
+
+function tokenizeSearchText(text) {
+  return (text || '')
+    .toLowerCase()
+    .split(/[^a-z0-9+#.]+/)
+    .filter(Boolean)
+    .map(stemSearchWord);
+}
+
+function searchTokenMatches(queryToken, doubtTokens) {
+  const related = SEARCH_RELATED_TERMS[queryToken] || [queryToken];
+  return related.some((term) =>
+    doubtTokens.some((word) => {
+      if (word === term) return true;
+      // Partial typing: "grap" should already surface "graph" doubts.
+      if (queryToken.length >= 3 && word.startsWith(queryToken)) return true;
+      if (term.length >= 4 && queryToken.length >= 3 && word.startsWith(term)) return true;
+      return false;
+    })
+  );
+}
+
+function doubtMatchesQuery(doubt, queryTokens) {
+  const author = store.getUserById(doubt.authorId);
+  const doubtTokens = tokenizeSearchText(
+    [
+      doubt.title,
+      doubt.description,
+      (doubt.tags || []).join(' '),
+      doubt.course,
+      doubt.category,
+      author ? author.name : '',
+    ].join(' ')
+  );
+  return queryTokens.every((token) => searchTokenMatches(token, doubtTokens));
+}
+
 function initPoolSearch() {
   const searchInput = document.getElementById('pool-search-input');
   if (!searchInput) return;
@@ -1347,15 +1664,10 @@ function initPoolSearch() {
         return author && author.university === currentUser.university;
       });
     }
-    // Apply search filter
+    // Apply search filter (title, description, tags, course, category, author)
     if (searchQuery) {
-      poolDoubts = poolDoubts.filter((d) => {
-        const desc = (d.description || '').toLowerCase();
-        const tags = (d.tags || []).join(' ').toLowerCase();
-        const author = store.getUserById(d.authorId);
-        const authorName = author ? author.name.toLowerCase() : '';
-        return desc.includes(searchQuery) || tags.includes(searchQuery) || authorName.includes(searchQuery);
-      });
+      const queryTokens = tokenizeSearchText(searchQuery);
+      poolDoubts = poolDoubts.filter((d) => doubtMatchesQuery(d, queryTokens));
     }
     updateBubbles(poolDoubts, currentUser, matchScore);
     if (poolEmpty) {
@@ -1477,6 +1789,17 @@ function initDetailPanel() {
   if (detailClose) {
     detailClose.addEventListener('click', hideDoubtDetail);
   }
+
+  // Clicking anywhere outside an open ⋯ menu closes it.
+  document.addEventListener('click', (event) => {
+    document.querySelectorAll('.detail-menu__list').forEach((list) => {
+      if (!list.hidden && !list.contains(event.target)) {
+        list.hidden = true;
+        const trigger = list.parentElement?.querySelector('.detail-menu__trigger');
+        if (trigger) trigger.setAttribute('aria-expanded', 'false');
+      }
+    });
+  });
   // Close on overlay click
   if (detailPanel) {
     detailPanel.addEventListener('click', (e) => {
@@ -1491,42 +1814,115 @@ function initDetailPanel() {
   }
 }
 
-// ── Email confirmation strip ──
-// Mail only starts once the address is confirmed, so an unconfirmed account gets
-// one quiet strip with a resend button. Nothing else about the page changes.
-function initEmailVerificationNotice() {
-  api.me().then(({ user }) => {
-    if (!user || user.emailVerified) return;
+// ── Duplicate doubt detection ──
+// Before a doubt is posted, ask the API for existing questions with a similar
+// title or overlapping tags, and offer them instead of asking again.
+let similarTimer = null;
 
-    const panel = document.querySelector('.panel--doubts');
-    const tabs = panel && panel.querySelector('.panel__tabs');
-    if (!panel || !tabs || document.getElementById('email-verify-banner')) return;
+function scheduleSimilarCheck() {
+  if (!modalTitle) return;
+  clearTimeout(similarTimer);
+  similarTimer = setTimeout(checkSimilarDoubts, 350);
+}
 
-    const banner = document.createElement('div');
-    banner.className = 'email-verify';
-    banner.id = 'email-verify-banner';
-    banner.innerHTML = `
-      <span class="email-verify__text">Confirm <strong>${escapeHtml(user.email || 'your email')}</strong> to get notifications by mail. Until then they stay in the bell.</span>
-      <button type="button" class="email-verify__btn" id="email-verify-resend">Resend link</button>
-    `;
-    panel.insertBefore(banner, tabs);
+async function checkSimilarDoubts() {
+  if (!modalSimilar) return;
+  const title = modalTitle ? modalTitle.value.trim() : '';
 
-    const btn = banner.querySelector('#email-verify-resend');
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      btn.textContent = 'Sending…';
-      try {
-        const result = await api.resendEmailVerification();
-        btn.textContent = result.alreadyVerified ? 'Already confirmed' : 'Link sent';
-      } catch (error) {
-        btn.disabled = false;
-        btn.textContent = 'Try again';
-        console.warn('Could not resend the confirmation link:', error.message);
-      }
-    });
-  }).catch(() => {
-    // Offline or no API session: no strip, exactly as before.
+  if (title.length < 5) {
+    modalSimilar.innerHTML = '';
+    return;
+  }
+
+  try {
+    const { similar = [] } = await api.getSimilarDoubts(title, selectedTags);
+    renderSimilarDoubts(similar);
+  } catch (_error) {
+    // Duplicate detection is an assist, never a blocker for posting.
+  }
+}
+
+function renderSimilarDoubts(list) {
+  if (!modalSimilar) return;
+
+  if (!list.length) {
+    modalSimilar.innerHTML = '';
+    return;
+  }
+
+  modalSimilar.innerHTML = '<div class="modal-similar__hint">Already asked — open one instead</div>'
+    + list.map((item) => `
+      <button type="button" class="modal-similar__item" data-similar-id="${escapeAttr(item.id)}">
+        <span class="modal-similar__score">${Number(item.similarity) || 0}% match · ${escapeHtml(String(item.status || 'open').toUpperCase())}</span>
+        <span class="modal-similar__title">${escapeHtml(item.title)}</span>
+        <span class="modal-similar__meta">${escapeHtml((item.tags || []).slice(0, 3).join(' · '))}</span>
+      </button>
+    `).join('');
+
+  modalSimilar.querySelectorAll('[data-similar-id]').forEach((el) => {
+    el.addEventListener('click', () => openSimilarDoubt(el.dataset.similarId));
   });
+}
+
+async function openSimilarDoubt(doubtId) {
+  let doubt = store.getDoubtById(doubtId);
+
+  if (!doubt) {
+    try {
+      const { doubt: remote } = await api.getDoubt(doubtId);
+      doubt = mapApiDoubt(remote);
+      store.addDoubt(doubt);
+    } catch (error) {
+      window.alert(error.message);
+      return;
+    }
+  }
+
+  closeModal();
+  showDoubtDetail(doubtId);
+}
+
+function initDuplicateDetection() {
+  if (!modalTitle) return;
+  modalTitle.addEventListener('input', scheduleSimilarCheck);
+}
+
+// ── API → local cache mapping ──
+function mapApiDoubt(d) {
+  return {
+    id: d.id || d._id,
+    title: d.title || '',
+    authorId: d.author && (d.author.id || d.author._id) ? (d.author.id || d.author._id) : d.author,
+    category: d.category || 'academic',
+    tags: d.tags || [],
+    courseContext: d.course || '',
+    description: d.description || d.title || '',
+    urgency: ({ low: 15, medium: 40, high: 70, critical: 95 })[d.urgency] || 40,
+    status: d.status || 'open',
+    claimedBy: d.claimedBy && (d.claimedBy.id || d.claimedBy._id) ? (d.claimedBy.id || d.claimedBy._id) : d.claimedBy,
+    createdAt: new Date(d.createdAt || Date.now()).getTime(),
+    coCode: Boolean(d.coCode),
+    attachments: d.attachments || [],
+    closedReason: d.closedReason || '',
+    claimedAt: d.claimedAt ? new Date(d.claimedAt).getTime() : null,
+    resolvedAt: d.resolvedAt ? new Date(d.resolvedAt).getTime() : null,
+    closedAt: d.closedAt ? new Date(d.closedAt).getTime() : null,
+    expiredAt: d.expiredAt ? new Date(d.expiredAt).getTime() : null,
+    ratingGiven: d.ratingGiven ?? null,
+    ratingTimestamp: null,
+  };
+}
+
+/** Replace the local cache with the API list (the server is the truth). */
+async function syncDoubts() {
+  try {
+    const { doubts = [] } = await api.getDoubts();
+    store.setDoubts(doubts.map(mapApiDoubt));
+    renderMyDoubts();
+    refreshBubbles();
+  } catch (error) {
+    console.error('Could not load doubts from API:', error);
+  }
 }
 
 function init() {
@@ -1541,35 +1937,16 @@ function init() {
   initDashboardBackground();
   renderSidebarAvatar();
   // Pull persistent doubts from MongoDB through the Express API.
-  api.getDoubts().then(({ doubts = [] }) => {
-    const mapped = doubts.map((d) => ({
-      id: d.id || d._id,
-      authorId: d.author && (d.author.id || d.author._id) ? (d.author.id || d.author._id) : d.author,
-      category: d.category || 'academic',
-      tags: d.tags || [],
-      courseContext: d.course || '',
-      description: d.description || d.title || '',
-      urgency: ({ low: 15, medium: 40, high: 70, critical: 95 })[d.urgency] || 40,
-      status: d.status || 'open',
-      claimedBy: d.claimedBy && (d.claimedBy.id || d.claimedBy._id) ? (d.claimedBy.id || d.claimedBy._id) : d.claimedBy,
-      createdAt: new Date(d.createdAt || Date.now()).getTime(),
-      coCode: Boolean(d.coCode),
-      attachments: d.attachments || [],
-      claimedAt: null, resolvedAt: null, ratingGiven: null, ratingTimestamp: null
-    }));
-    store.setDoubts(mapped);
-    renderMyDoubts();
-    refreshBubbles();
-  }).catch((error) => console.error('Could not load doubts from API:', error));
+  syncDoubts();
   renderMyDoubts();
   initMyDoubtsTabs();
   initPoolTabs();
   initPoolSearch();
   initBubblePoolCanvas(); // internally calls refreshBubbles → renderPool → updateBubbles
   initModal();
+  initDuplicateDetection();
   initDetailPanel();
   initNotifications();
-  initEmailVerificationNotice();
 
   logoutBtn.addEventListener('click', () => {
     store.logout();

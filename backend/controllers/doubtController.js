@@ -3,7 +3,31 @@ const Doubt = require('../models/Doubt');
 const Reply = require('../models/Reply');
 const User = require('../models/User');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const ContributionEvent = require('../models/ContributionEvent');
+const { notifyUser } = require('../services/notify');
+const { findSimilarDoubts } = require('../services/doubtSimilarity');
+const { decayedReputation } = require('../services/reputation');
+const { maybeExpireStaleDoubts } = require('../services/doubtExpiry');
+
+function doubtLink(id) {
+  return `dashboard.html?doubt=${id}`;
+}
+
+function shortTitle(title) {
+  const value = String(title || 'Untitled doubt');
+  return value.length > 70 ? `${value.slice(0, 67)}...` : value;
+}
+
+// A notification is a side effect: a mail or database hiccup must never undo a
+// claim, answer or resolution that already happened.
+async function safeNotify(payload) {
+  try {
+    await notifyUser(payload);
+  } catch (error) {
+    console.warn('Could not create notification:', error.message);
+  }
+}
 
 // Helper: create a contribution event and update user scores
 async function awardContribution({
@@ -40,11 +64,15 @@ async function awardContribution({
 // GET doubts
 exports.list = async (req, res, next) => {
   try {
+    // Cheap, throttled sweep: old unanswered doubts are expired before the pool
+    // is rendered, so nobody has to wait for the periodic job.
+    await maybeExpireStaleDoubts();
+
     const filter = {};
 
     if (
       req.query.status &&
-      ['open', 'claimed', 'resolved'].includes(req.query.status)
+      ['open', 'claimed', 'resolved', 'closed', 'expired'].includes(req.query.status)
     ) {
       filter.status = req.query.status;
     }
@@ -241,6 +269,7 @@ exports.claim = async (req, res, next) => {
 
     doubt.status = 'claimed';
     doubt.claimedBy = req.user._id;
+    doubt.claimedAt = new Date();
     await doubt.save();
 
     const event = await awardContribution({
@@ -248,6 +277,15 @@ exports.claim = async (req, res, next) => {
       action: 'claim',
       points: 5,
       doubtId: doubt._id
+    });
+
+    await safeNotify({
+      recipient: doubt.author,
+      actor: req.user._id,
+      type: 'claim',
+      message: `${req.user.name} claimed your doubt "${shortTitle(doubt.title)}".`,
+      link: doubtLink(doubt._id),
+      relatedDoubt: doubt._id
     });
 
     res.json({ doubt, event });
@@ -322,6 +360,17 @@ exports.addReply = async (req, res, next) => {
       'name username avatar reputationScore'
     );
 
+    if (String(doubt.author) !== String(req.user._id)) {
+      await safeNotify({
+        recipient: doubt.author,
+        actor: req.user._id,
+        type: 'reply',
+        message: `${req.user.name} replied to your doubt "${shortTitle(doubt.title)}".`,
+        link: doubtLink(doubt._id),
+        relatedDoubt: doubt._id
+      });
+    }
+
     res.status(201).json({ reply });
   } catch (error) {
     next(error);
@@ -358,6 +407,7 @@ exports.resolve = async (req, res, next) => {
     }
 
     doubt.status = 'resolved';
+    doubt.resolvedAt = new Date();
     await doubt.save();
 
     const event = await awardContribution({
@@ -365,6 +415,15 @@ exports.resolve = async (req, res, next) => {
       action: 'resolve',
       points: 10,
       doubtId: doubt._id
+    });
+
+    await safeNotify({
+      recipient: doubt.claimedBy,
+      actor: req.user._id,
+      type: 'resolve',
+      message: `${req.user.name} accepted your answer on "${shortTitle(doubt.title)}".`,
+      link: doubtLink(doubt._id),
+      relatedDoubt: doubt._id
     });
 
     res.json({ doubt, event });
@@ -439,7 +498,20 @@ exports.rateHelper = async (req, res, next) => {
       ).toFixed(2)
     );
 
+    // Reputation is decay-weighted: recent ratings matter more than old ones.
+    helper.ratingHistory = [...(helper.ratingHistory || []), { rating, at: new Date() }].slice(-50);
+    helper.reputationScore = decayedReputation(helper.reputationScore, helper.ratingHistory);
+
     await helper.save();
+
+    await safeNotify({
+      recipient: helper._id,
+      actor: req.user._id,
+      type: 'rate',
+      message: `${req.user.name} gave you ${rating}★ for helping with "${shortTitle(doubt.title)}".`,
+      link: doubtLink(doubt._id),
+      relatedDoubt: doubt._id
+    });
 
     res.json({
       message: 'Rating saved.',
@@ -451,6 +523,224 @@ exports.rateHelper = async (req, res, next) => {
         ratingCount: helper.ratingCount
       }
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/doubts/similar?title=…&tags=a,b&exclude=id
+ *
+ * Duplicate detection used by the post-doubt form. Declared before `/ :id` so
+ * "similar" is never read as a doubt id.
+ */
+exports.similar = async (req, res, next) => {
+  try {
+    const title = String(req.query.title || '').trim();
+    const tags = String(req.query.tags || '')
+      .split(',')
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+
+    if (title.length < 3 && tags.length === 0) {
+      return res.json({ similar: [] });
+    }
+
+    const filter = { status: { $in: ['open', 'claimed', 'resolved', 'closed'] } };
+    const exclude = String(req.query.exclude || '').trim();
+    if (exclude && mongoose.isValidObjectId(exclude)) {
+      filter._id = { $ne: exclude };
+    }
+
+    // The pool is capped at 100 anyway; 300 recent doubts is enough history to
+    // catch repeats without loading the whole collection.
+    const candidates = await Doubt.find(filter)
+      .select('title description tags status createdAt')
+      .sort({ createdAt: -1 })
+      .limit(300)
+      .lean();
+
+    const similar = findSimilarDoubts({ title, tags }, candidates, { threshold: 0.28, limit: 5 })
+      .map((candidate) => ({
+        id: candidate._id.toString(),
+        title: candidate.title,
+        description: String(candidate.description || '').slice(0, 160),
+        tags: candidate.tags || [],
+        status: candidate.status,
+        createdAt: candidate.createdAt,
+        similarity: Math.round(candidate.similarity * 100)
+      }));
+
+    res.json({ similar });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** DELETE /api/doubts/:id — the author removes their own doubt and its replies. */
+exports.remove = async (req, res, next) => {
+  try {
+    const doubt = await Doubt.findById(req.params.id);
+
+    if (!doubt) {
+      return res.status(404).json({ message: 'Doubt not found.' });
+    }
+
+    if (String(doubt.author) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'Only the author can delete this doubt.' });
+    }
+
+    const Attachment = require('../models/Attachment');
+    await Promise.all([
+      Reply.deleteMany({ doubt: doubt._id }),
+      Attachment.updateMany({ doubt: doubt._id }, { $set: { doubt: null } })
+    ]);
+    await Doubt.deleteOne({ _id: doubt._id });
+
+    res.json({ message: 'Doubt deleted.', deletedId: String(doubt._id) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** POST /api/doubts/:id/reopen — the author reopens a resolved/closed/expired doubt. */
+exports.reopen = async (req, res, next) => {
+  try {
+    const doubt = await Doubt.findById(req.params.id);
+
+    if (!doubt) {
+      return res.status(404).json({ message: 'Doubt not found.' });
+    }
+
+    if (String(doubt.author) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'Only the author can reopen this doubt.' });
+    }
+
+    if (!['resolved', 'closed', 'expired'].includes(doubt.status)) {
+      return res.status(409).json({ message: 'Only a resolved, closed or expired doubt can be reopened.' });
+    }
+
+    const previousHelper = doubt.claimedBy;
+
+    doubt.status = 'open';
+    doubt.claimedBy = null;
+    doubt.claimedAt = null;
+    doubt.resolvedAt = null;
+    doubt.closedAt = null;
+    doubt.closedReason = '';
+    doubt.expiredAt = null;
+    // The old rating belongs to the old helper; whomever answers next can be
+    // rated for the new round.
+    doubt.ratingGiven = null;
+    doubt.ratingBy = null;
+    doubt.reopenedAt = new Date();
+    doubt.reopenCount = Number(doubt.reopenCount || 0) + 1;
+    await doubt.save();
+
+    if (previousHelper) {
+      await safeNotify({
+        recipient: previousHelper,
+        actor: req.user._id,
+        type: 'reopened',
+        message: `${req.user.name} reopened "${shortTitle(doubt.title)}" for more answers.`,
+        link: doubtLink(doubt._id),
+        relatedDoubt: doubt._id
+      });
+    }
+
+    res.json({ doubt });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** POST /api/doubts/:id/release — a helper cancels their own claim. */
+exports.releaseClaim = async (req, res, next) => {
+  try {
+    const doubt = await Doubt.findById(req.params.id);
+
+    if (!doubt) {
+      return res.status(404).json({ message: 'Doubt not found.' });
+    }
+
+    if (doubt.status !== 'claimed') {
+      return res.status(409).json({ message: 'This doubt is not currently claimed.' });
+    }
+
+    if (!doubt.claimedBy || String(doubt.claimedBy) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'Only the helper who claimed this doubt can cancel the claim.' });
+    }
+
+    doubt.status = 'open';
+    doubt.claimedBy = null;
+    doubt.claimedAt = null;
+    await doubt.save();
+
+    // The claim points go back with the claim; reputation never goes below 0.
+    await awardContribution({
+      userId: req.user._id,
+      action: 'claim_cancelled',
+      points: -5,
+      doubtId: doubt._id
+    });
+
+    await safeNotify({
+      recipient: doubt.author,
+      actor: req.user._id,
+      type: 'claim_cancelled',
+      message: `${req.user.name} cancelled their claim on "${shortTitle(doubt.title)}". It is back in the pool.`,
+      link: doubtLink(doubt._id),
+      relatedDoubt: doubt._id
+    });
+
+    res.json({ doubt });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/doubts/:id/close — the author closes a doubt because they found the
+ * answer elsewhere. Unlike resolving, this awards no points to anyone.
+ */
+exports.close = async (req, res, next) => {
+  try {
+    const doubt = await Doubt.findById(req.params.id);
+
+    if (!doubt) {
+      return res.status(404).json({ message: 'Doubt not found.' });
+    }
+
+    if (String(doubt.author) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'Only the author can close this doubt.' });
+    }
+
+    if (!['open', 'claimed'].includes(doubt.status)) {
+      return res.status(409).json({ message: 'Only an open or claimed doubt can be closed.' });
+    }
+
+    const reason = String(req.body.reason || '').trim().slice(0, 300);
+    const previousHelper = doubt.claimedBy;
+
+    doubt.status = 'closed';
+    doubt.closedAt = new Date();
+    doubt.closedReason = reason;
+    doubt.claimedBy = null;
+    doubt.claimedAt = null;
+    await doubt.save();
+
+    if (previousHelper) {
+      await safeNotify({
+        recipient: previousHelper,
+        actor: req.user._id,
+        type: 'closed',
+        message: `${req.user.name} closed "${shortTitle(doubt.title)}" without accepting an answer${reason ? `: ${reason}` : '.'}`,
+        link: doubtLink(doubt._id),
+        relatedDoubt: doubt._id
+      });
+    }
+
+    res.json({ doubt });
   } catch (error) {
     next(error);
   }

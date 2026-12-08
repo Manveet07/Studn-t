@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/pages/dashboard-v3.css">
+  <link rel="stylesheet" href="css/pages/doubt-management.css">
 </head>
 <body class="pd-page">
 
@@ -137,6 +138,11 @@
       </div>
       <div class="modal__errors" id="modal-errors"></div>
       <div class="modal__form" id="modal-form">
+        <div class="modal__field">
+          <label class="modal__label" for="modal-title">Title</label>
+          <input class="modal__input" type="text" id="modal-title" maxlength="180" autocomplete="off" placeholder="e.g. Explain binary search tree insertion">
+          <div class="modal__similar" id="modal-similar"></div>
+        </div>
         <div class="modal__field">
           <label class="modal__label">Tags (select one or more)</label>
           <div class="modal__tags" id="modal-tags"></div>

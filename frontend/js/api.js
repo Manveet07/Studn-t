@@ -107,17 +107,6 @@ export const api = {
     me: () =>
         apiRequest('/auth/me'),
 
-    // Email ownership: the link in the mailbox hits the API, which redirects to
-    // the login page. Resending needs a signed-in user.
-    verifyEmail: (token) =>
-        apiRequest(`/auth/verify-email?format=json&token=${encodeURIComponent(token)}`),
-
-    resendEmailVerification: () =>
-        apiRequest('/auth/verify-email/resend', {
-            method: 'POST',
-            body: {}
-        }),
-
     // Notifications (stored in MongoDB)
     getNotifications: () => apiRequest('/notifications'),
     createNotification: (notification) => apiRequest('/notifications', { method: 'POST', body: notification }),
@@ -132,6 +121,44 @@ export const api = {
 
     getDoubt: (id) =>
         apiRequest(`/doubts/${encodeURIComponent(id)}`),
+
+    // Duplicate detection: look for an existing question before posting.
+    getSimilarDoubts: (title, tags = [], exclude = '') => {
+        const params = new URLSearchParams();
+        if (title) params.set('title', title);
+        if (tags.length) params.set('tags', tags.join(','));
+        if (exclude) params.set('exclude', exclude);
+        return apiRequest(`/doubts/similar?${params.toString()}`);
+    },
+
+    updateDoubt: (id, updates) =>
+        apiRequest(`/doubts/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: updates
+        }),
+
+    deleteDoubt: (id) =>
+        apiRequest(`/doubts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+    // Close without accepting an answer (the answer was found elsewhere).
+    closeDoubt: (id, reason = '') =>
+        apiRequest(`/doubts/${encodeURIComponent(id)}/close`, {
+            method: 'POST',
+            body: { reason }
+        }),
+
+    reopenDoubt: (id) =>
+        apiRequest(`/doubts/${encodeURIComponent(id)}/reopen`, {
+            method: 'POST',
+            body: {}
+        }),
+
+    // A helper releases their own claim, putting the doubt back in the pool.
+    releaseDoubt: (id) =>
+        apiRequest(`/doubts/${encodeURIComponent(id)}/release`, {
+            method: 'POST',
+            body: {}
+        }),
 
     createDoubt: (doubt) =>
         apiRequest('/doubts', {
@@ -243,8 +270,16 @@ export const api = {
         }),
 
     // Leaderboard API
-    getLeaderboard: () =>
-        apiRequest('/users/leaderboard'),
+    getLeaderboard: (params = {}) => {
+        const query = new URLSearchParams();
+        Object.entries(params).forEach(([key, value]) => {
+            if (value !== undefined && value !== null && value !== '') query.set(key, value);
+        });
+        return apiRequest(`/users/leaderboard${query.toString() ? `?${query.toString()}` : ''}`);
+    },
+
+    getUserProfile: (id) =>
+        apiRequest(`/users/${encodeURIComponent(id)}`),
 
     // Contribution Events API
     getMyEvents: () =>

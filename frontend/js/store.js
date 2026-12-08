@@ -102,6 +102,11 @@ export function updateDoubt(id, updates) {
   return doubts[idx];
 }
 
+export function removeDoubt(id) {
+  const doubts = getDoubts().filter((d) => d.id !== id);
+  setDoubts(doubts);
+}
+
 // ── Utility ──
 
 export function usernameExists(username) {

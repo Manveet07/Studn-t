@@ -1,0 +1,267 @@
+/* Doubt management: duplicate suggestions, lifecycle actions, inline edit. */
+
+/* Sleeker, shorter detail header. */
+.detail-panel__title {
+  font-size: 1.05rem;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  margin-bottom: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.detail-panel__tags {
+  margin-bottom: var(--space-3);
+}
+
+/* ── Duplicate detection under the post-doubt title ── */
+.modal__similar {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.modal-similar__hint {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: #8a99ad;
+  text-transform: uppercase;
+}
+
+.modal-similar__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  background: rgba(56, 189, 248, 0.06);
+  color: inherit;
+  font: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.modal-similar__item:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.modal-similar__score {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #38bdf8;
+  text-transform: uppercase;
+}
+
+.modal-similar__title {
+  font-size: 0.84rem;
+  color: #eaf2fb;
+  line-height: 1.35;
+}
+
+.modal-similar__meta {
+  font-size: 0.7rem;
+  color: #8a99ad;
+}
+
+/* ── Compact action row + ⋯ overflow menu ── */
+.detail-panel__actions--compact {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detail-panel__actions--compact .detail-panel__btn {
+  width: auto;
+  padding: 8px 14px;
+  font-size: 0.8rem;
+  border-radius: 8px;
+}
+
+.detail-panel__actions--compact .detail-panel__btn--icon {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.detail-menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.detail-panel__actions--compact > .detail-menu + .detail-panel__btn--icon {
+  margin-left: 0;
+}
+
+.detail-menu__trigger {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.detail-menu__trigger:hover,
+.detail-menu__trigger[aria-expanded="true"] {
+  border-color: rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.detail-menu__trigger span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.detail-menu__list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 210px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  background: #0b1424;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+}
+
+.detail-menu__list[hidden] {
+  display: none !important;
+}
+
+.detail-menu__item {
+  width: 100%;
+  padding: 9px 10px;
+  text-align: left;
+  font: inherit;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.detail-menu__item:hover {
+  background: rgba(56, 189, 248, 0.1);
+  color: #eaf2fb;
+}
+
+.detail-menu__item--warn {
+  color: #fde68a;
+}
+
+.detail-menu__item--warn:hover {
+  background: rgba(234, 179, 8, 0.12);
+}
+
+.detail-menu__item--danger {
+  color: #fca5a5;
+}
+
+.detail-menu__item--danger:hover {
+  background: rgba(239, 68, 68, 0.14);
+}
+
+/* ── Lifecycle buttons ── */
+.detail-panel__btn--edit,
+.detail-panel__btn--reopen,
+.detail-panel__btn--release {
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bfe6ff;
+}
+
+.detail-panel__btn--edit:hover,
+.detail-panel__btn--reopen:hover,
+.detail-panel__btn--release:hover {
+  background: rgba(56, 189, 248, 0.2);
+}
+
+.detail-panel__btn--close-doubt {
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  color: #cbd5e1;
+}
+
+.detail-panel__btn--close-doubt:hover {
+  border-color: rgba(234, 179, 8, 0.6);
+  color: #fde68a;
+}
+
+.detail-panel__btn--danger {
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fecaca;
+}
+
+.detail-panel__btn--danger:hover {
+  background: rgba(239, 68, 68, 0.2);
+}
+
+.detail-panel__text {
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: #c8d6e5;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+/* ── Inline author edit form ── */
+.detail-panel__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  background: rgba(7, 16, 31, 0.65);
+}
+
+.detail-panel__edit-label {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  color: #8a99ad;
+  text-transform: uppercase;
+}
+
+.detail-panel__edit .modal__input {
+  width: 100%;
+}
+
+.detail-panel__actions--tight {
+  display: flex;
+  gap: 8px;
+}
+
+/* ── Status colours for finished-but-not-resolved doubts ── */
+.doubt-card__dot--closed {
+  background: #94a3b8;
+}
+
+.doubt-card__status--closed {
+  color: #94a3b8;
+}
+

@@ -8,8 +8,17 @@ const doubtSchema = new mongoose.Schema({
   category: { type: String, enum: ['academic', 'nonacademic'], default: 'academic' },
   tags: [{ type: String, trim: true }],
   urgency: { type: String, enum: ['low', 'medium', 'high', 'critical'], default: 'medium' },
-  status: { type: String, enum: ['open', 'claimed', 'resolved'], default: 'open', index: true },
+  // open → claimed → resolved, or closed (answer found elsewhere) / expired
+  // (very old and never answered). Both of the last two can be reopened.
+  status: { type: String, enum: ['open', 'claimed', 'resolved', 'closed', 'expired'], default: 'open', index: true },
   claimedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  claimedAt: { type: Date, default: null },
+  resolvedAt: { type: Date, default: null },
+  closedAt: { type: Date, default: null },
+  closedReason: { type: String, default: '', maxlength: 300 },
+  expiredAt: { type: Date, default: null },
+  reopenedAt: { type: Date, default: null },
+  reopenCount: { type: Number, default: 0, min: 0 },
   // Co-code doubts are flagged so helpers can spot them in the bubble pool.
   coCode: { type: Boolean, default: false, index: true },
   attachments: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Attachment' }],

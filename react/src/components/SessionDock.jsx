@@ -9,6 +9,13 @@ import { api, currentUser, getToken } from '../lib/bridge.js';
  * already live. Accepting opens the room directly.
  */
 const POLL_MS = 6000;
+const DEDUPE_MS = 2000;
+
+// One in-flight request per page: React can mount the dock twice (StrictMode or
+// a re-render) and the dashboard previously fetched /api/sessions three times
+// per load.
+let inFlightSessions = null;
+let lastSessionsAt = 0;
 
 export default function SessionDock() {
   const [open, setOpen] = useState(false);
@@ -19,17 +26,29 @@ export default function SessionDock() {
   const [loaded, setLoaded] = useState(false);
   const timer = useRef(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     if (!getToken()) return;
-    try {
-      const data = await api.getSessions();
-      setSessions(data.sessions || []);
-      setError('');
-    } catch (loadError) {
-      setError(loadError.message || 'Could not load sessions.');
-    } finally {
-      setLoaded(true);
+    if (!force && document.hidden) return;
+    if (!force && Date.now() - lastSessionsAt < DEDUPE_MS) return;
+
+    if (!inFlightSessions) {
+      inFlightSessions = api.getSessions()
+        .then((data) => {
+          setSessions(data.sessions || []);
+          setError('');
+          lastSessionsAt = Date.now();
+          return data;
+        })
+        .catch((loadError) => {
+          setError(loadError.message || 'Could not load sessions.');
+        })
+        .finally(() => {
+          inFlightSessions = null;
+          setLoaded(true);
+        });
     }
+
+    await inFlightSessions;
   }, []);
 
   useEffect(() => {
@@ -39,8 +58,8 @@ export default function SessionDock() {
       .then((data) => setMeId(data.user?.id || data.user?._id || null))
       .catch(() => {});
 
-    load();
-    timer.current = setInterval(load, POLL_MS);
+    load(true);
+    timer.current = setInterval(() => load(), POLL_MS);
 
     return () => clearInterval(timer.current);
   }, [load]);
@@ -75,7 +94,7 @@ export default function SessionDock() {
         <div className="sx-dock__panel">
           <div className="sx-dock__head">
             <strong>Live sessions</strong>
-            <button type="button" className="sx-link" onClick={load}>
+            <button type="button" className="sx-link" onClick={() => load(true)}>
               Refresh
             </button>
           </div>
