@@ -9,6 +9,21 @@ const { startGrpcServers } = require('./grpc/server');
 const { startDoubtExpiryJob } = require('./services/doubtExpiry');
 
 const app = express();
+const dns = require("dns").promises;
+
+async function checkMongoDNS() {
+    try {
+        const records = await dns.resolveSrv(
+            "_mongodb._tcp.studnt-cluster.8kkkazr.mongodb.net"
+        );
+
+        console.log("MongoDB DNS successful:", records);
+    } catch (error) {
+        console.error("MongoDB DNS failed:", error);
+    }
+}
+
+checkMongoDNS();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 // FRONTEND_ORIGIN may list deployed origins; local development is served from
