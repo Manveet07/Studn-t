@@ -270,12 +270,39 @@ export default function RoomApp() {
   }
 
   async function addRemoteCandidate(pc, candidate) {
+    if (!candidate || typeof candidate.candidate !== 'string') {
+      setMedia((current) => ({ ...current, error: 'Received an invalid remote ICE candidate.' }));
+      return;
+    }
+
+    const remoteSdp = pc.remoteDescription?.sdp || '';
+    const remoteMids = Array.from(remoteSdp.matchAll(/^a=mid:([^\r\n]+)$/gm), (match) => match[1].trim());
+    const remoteUfrags = Array.from(
+      remoteSdp.matchAll(/^a=ice-ufrag:([^\r\n]+)$/gm),
+      (match) => match[1].trim()
+    );
+    const candidateUfrag =
+      candidate.usernameFragment || candidate.candidate.match(/(?:^|\s)ufrag\s+([^\s]+)/)?.[1];
+
+    if (
+      (candidate.sdpMid != null && remoteMids.length && !remoteMids.includes(candidate.sdpMid)) ||
+      (Number.isInteger(candidate.sdpMLineIndex) &&
+        remoteMids.length &&
+        (candidate.sdpMLineIndex < 0 ||
+          candidate.sdpMLineIndex >= remoteMids.length ||
+          (candidate.sdpMid != null && remoteMids[candidate.sdpMLineIndex] !== candidate.sdpMid))) ||
+      (candidateUfrag && remoteUfrags.length && !remoteUfrags.includes(candidateUfrag))
+    ) {
+      return;
+    }
+
     try {
       await pc.addIceCandidate(candidate);
     } catch (candidateError) {
+      const mediaSection = candidate.sdpMid ?? candidate.sdpMLineIndex;
       setMedia((current) => ({
         ...current,
-        error: candidateError.message || 'Could not apply a remote connection candidate.'
+        error: `Could not apply ICE candidate${mediaSection == null ? '' : ` for media section ${mediaSection}`}: ${candidateError.message || 'Unknown ICE error.'}`
       }));
     }
   }
