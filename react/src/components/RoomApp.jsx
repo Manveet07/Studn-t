@@ -200,19 +200,28 @@ export default function RoomApp() {
   }
 
   // ── Media ─────────────────────────────────────────────────────────────
-  function closePeer() {
+  function closePeer({ preservePendingIce = false } = {}) {
     pcRef.current?.close();
     pcRef.current = null;
-    pendingIce.current = [];
+    if (!preservePendingIce) pendingIce.current = [];
   }
 
   function sendSignal(payload) {
-    if (!peerId) return;
-    api.postSessionEvent(sessionId, 'signal', { ...payload, to: peerId }).catch(() => {});
+    if (!peerId) {
+      setMedia((current) => ({ ...current, error: 'Could not identify your partner for call setup.' }));
+      return;
+    }
+
+    api.postSessionEvent(sessionId, 'signal', { ...payload, to: peerId }).catch((signalError) => {
+      setMedia((current) => ({
+        ...current,
+        error: signalError.message || 'Could not send call setup data.'
+      }));
+    });
   }
 
   function buildPeer() {
-    closePeer();
+    closePeer({ preservePendingIce: true });
 
     const pc = new RTCPeerConnection({
       iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }]
@@ -239,6 +248,15 @@ export default function RoomApp() {
       setMedia((current) => ({ ...current, state: pc.connectionState }));
     };
 
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === 'failed') {
+        setMedia((current) => ({
+          ...current,
+          error: 'The network could not establish a direct media connection. A TURN relay may be needed.'
+        }));
+      }
+    };
+
     pcRef.current = pc;
     return pc;
   }
@@ -247,7 +265,18 @@ export default function RoomApp() {
     const queued = pendingIce.current;
     pendingIce.current = [];
     for (const candidate of queued) {
-      await pc.addIceCandidate(candidate).catch(() => {});
+      await addRemoteCandidate(pc, candidate);
+    }
+  }
+
+  async function addRemoteCandidate(pc, candidate) {
+    try {
+      await pc.addIceCandidate(candidate);
+    } catch (candidateError) {
+      setMedia((current) => ({
+        ...current,
+        error: candidateError.message || 'Could not apply a remote connection candidate.'
+      }));
     }
   }
 
@@ -364,7 +393,7 @@ export default function RoomApp() {
           pendingIce.current.push(payload.candidate);
           return;
         }
-        await pc.addIceCandidate(payload.candidate).catch(() => {});
+        await addRemoteCandidate(pc, payload.candidate);
       }
     };
   }, [meId, peerId]);
