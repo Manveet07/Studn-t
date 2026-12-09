@@ -6,18 +6,23 @@
  * driver here and selecting it by env — no route, controller or gRPC change.
  */
 const local = require('./local');
+const gridfs = require('./gridfs');
 
 const driver = process.env.STORAGE_DRIVER || 'local';
+const drivers = { local, gridfs };
 
-if (driver !== 'local') {
+if (!drivers[driver]) {
   throw new Error(
-    `Unknown STORAGE_DRIVER "${driver}". Only "local" is implemented; add a driver in backend/storage/.`
+    `Unknown STORAGE_DRIVER "${driver}". Choose one of: ${Object.keys(drivers).join(', ')}.`
   );
 }
 
+const selected = drivers[driver];
+
 module.exports = {
   driver,
-  rootPath: local.ROOT,
-  saveBuffer: local.saveBuffer,
-  publicUrlFor: local.publicUrlFor
+  rootPath: selected.ROOT,
+  saveBuffer: selected.saveBuffer,
+  publicUrlFor: selected.publicUrlFor,
+  getFile: selected.getFile
 };

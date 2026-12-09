@@ -21,6 +21,9 @@ async function main() {
     mime: 'text/plain',
     ownerId: 'verify-grpc'
   });
+  const fileResponse = await fetch(stored.url);
+  const downloaded = Buffer.from(await fileResponse.arrayBuffer());
+  const fileRoundTrip = fileResponse.ok && downloaded.equals(SAMPLE);
 
   const alerts = [];
   const stream = clients.watchAlerts((alert) => alerts.push(alert), 'verify-grpc');
@@ -41,10 +44,14 @@ async function main() {
   stream.cancel();
 
   // int64 fields arrive as strings (proto-loader longs: 'String'), so compare numerically.
-  const ok = Boolean(stored.url) && Number(stored.size) === SAMPLE.length && ack.accepted && alerts.length === 1;
+  const ok = Boolean(stored.url) &&
+    Number(stored.size) === SAMPLE.length &&
+    fileRoundTrip &&
+    ack.accepted &&
+    alerts.length === 1;
 
   console.log(JSON.stringify({
-    media: { url: stored.url, size: String(stored.size), kind: stored.kind },
+    media: { url: stored.url, size: String(stored.size), kind: stored.kind, retrieved: fileRoundTrip },
     sessions: { accepted: ack.accepted, delivered: String(ack.delivered_count), streamedAlerts: alerts.length },
     ok
   }, null, 2));

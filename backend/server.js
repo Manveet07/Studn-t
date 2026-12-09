@@ -10,6 +10,7 @@ const { startDoubtExpiryJob } = require('./services/doubtExpiry');
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 // FRONTEND_ORIGIN may list deployed origins; local development is served from
 // either 127.0.0.1 or localhost, so both loopback forms are always allowed.
 // Without this, opening the page at localhost:5500 makes every API call fail
@@ -62,8 +63,31 @@ app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/uploads', require('./routes/uploads'));
 app.use('/api/sessions', require('./routes/sessions'));
 
-// Uploaded files are served from the same origin as the API.
-app.use('/uploads', express.static(storage.rootPath, { maxAge: '7d', fallthrough: true }));
+// Uploaded files use the selected durable or local storage driver.
+if (storage.driver === 'gridfs') {
+  app.get('/uploads/:key', async (req, res, next) => {
+    try {
+      const file = await storage.getFile(req.params.key);
+      if (!file) return res.status(404).json({ message: 'File not found.' });
+
+      res.set({
+        'Content-Type': file.mime,
+        'Content-Length': String(file.size),
+        'Cache-Control': 'public, max-age=604800',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      file.stream.on('error', (error) => {
+        if (res.headersSent) return res.destroy(error);
+        next(error);
+      });
+      file.stream.pipe(res);
+    } catch (error) {
+      next(error);
+    }
+  });
+} else {
+  app.use('/uploads', express.static(storage.rootPath, { maxAge: '7d', fallthrough: true }));
+}
 
 app.use((req, res) => res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` }));
 app.use((err, _req, res, _next) => {

@@ -1,0 +1,14 @@
+[build]
+  publish = "frontend"
+
+[[redirects]]
+  from = "/api/*"
+  to = "https://studn-t.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/uploads/*"
+  to = "https://studn-t.onrender.com/uploads/:splat"
+  status = 200
+  force = true

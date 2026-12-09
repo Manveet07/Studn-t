@@ -9,7 +9,8 @@
     "dev": "nodemon server.js",
     "verify:project": "node scripts/verify-project.js",
     "verify:grpc": "node scripts/verify-grpc.js",
-    "verify:room": "node scripts/verify-room.js"
+    "verify:room": "node scripts/verify-room.js",
+    "verify:rate-limits": "node scripts/verify-rate-limits.js"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
@@ -18,11 +19,17 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.5",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",
     "multer": "^2.5.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"
+  },
+  "overrides": {
+    "mongoose": {
+      "mongodb": "^6.22.0"
+    }
   }
 }

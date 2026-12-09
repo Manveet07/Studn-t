@@ -14,4 +14,10 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: FRONTEND_ORIGIN
-        sync: false
+        value: https://stud-nt.netlify.app
+      - key: STORAGE_DRIVER
+        value: gridfs
+      - key: GRIDFS_BUCKET_NAME
+        value: uploads
+      - key: PUBLIC_BASE_URL
+        value: https://studn-t.onrender.com

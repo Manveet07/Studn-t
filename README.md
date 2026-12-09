@@ -61,7 +61,7 @@ Students have no structured peer channel for getting help:
 - **My Doubts Panel** — Three tabs: Active (doubts you posted), Claimed (doubts you're answering), Solved (resolved history).
 - **Reputation System** — Decay-weighted score. Recent ratings move it meaningfully but one bad rating won't tank you. New users start at 50/100 — no cold-start penalty.
 - **Leaderboard** — Daily / monthly / all-time rankings by reputation and contributions.
-- **Notifications** — Real-time alerts for claims, replies, and resolutions.
+- **Notifications** — In-app bell alerts for claims, replies, resolutions, and ratings; the dashboard refreshes by polling rather than push.
 - **Profile** — Skill rings, reputation level, badges, activity feed, and a terminal-style details panel.
 
 ---
@@ -187,7 +187,8 @@ cd Studn-t
 3. Copy the Node.js connection string.
 4. Create `backend/.env` by copying `backend/.env.example`.
 5. Replace `MONGODB_URI` with your connection string — URL-encode special characters in the database username/password if needed — and set a long random `JWT_SECRET`.
-6. Never commit `.env` or share your Atlas password publicly.
+6. Local uploads use disk. Production uploads use MongoDB GridFS when `STORAGE_DRIVER=gridfs`; file data then counts toward your Atlas storage quota.
+7. Never commit `.env` or share credentials publicly.
 
 ### 2. Start the backend
 
@@ -203,7 +204,17 @@ The API runs at `http://localhost:5000`. Check `http://localhost:5000/api/health
 
 Serve `frontend/` with VS Code Live Server (or any static server) — for example `http://127.0.0.1:5500`. Don't open the HTML as `file://`; ES module imports are blocked there.
 
-The frontend's API base URL is `http://localhost:5000/api`, set in [`frontend/js/runtime-config.js`](frontend/js/runtime-config.js). Use Live Server on port `5500` unless you also change `FRONTEND_ORIGIN` in `backend/.env`.
+The frontend's local API base URL is `http://localhost:5000/api`, set in [`frontend/js/runtime-config.js`](frontend/js/runtime-config.js). Use Live Server on port `5500` unless you also change `FRONTEND_ORIGIN` in `backend/.env`.
+
+### 4. Deploy the frontend and backend
+
+- Deploy the backend using `render.yaml`. Set `MONGODB_URI` and `JWT_SECRET` in Render's environment settings. `FRONTEND_ORIGIN` is set to `https://stud-nt.netlify.app` in the blueprint.
+- Deploy the repository's `frontend/` directory to Netlify; [`netlify.toml`](netlify.toml) sets the publish directory and proxies `/api/*` and `/uploads/*` to `https://studn-t.onrender.com`.
+- The Netlify proxy target and media base URL are set to `https://studn-t.onrender.com`. If the Render service URL changes, update the proxy targets in `netlify.toml` and `PUBLIC_BASE_URL` in Render.
+- Render selects GridFS for uploads. This is durable across service redeploys, but consumes Atlas database storage; monitor your cluster quota.
+- The database health endpoint is `GET /api/health`. CI exercises the project, rate limits, gRPC upload/download, and room flows against a disposable MongoDB service.
+
+Email verification and password-reset email are not implemented in this checkout. Do not configure or advertise mail delivery as active until those flows and a mail provider are added.
 
 ---
 
@@ -229,6 +240,9 @@ The frontend's API base URL is `http://localhost:5000/api`, set in [`frontend/js
 | GET/POST | `/api/events/me`, `/api/events` | Contribution events | Yes |
 | GET/POST | `/api/notifications` | List/create notifications | Yes |
 | PATCH | `/api/notifications/:id/read`, `/api/notifications/read-all` | Mark read | Yes |
+| POST | `/api/uploads` | Upload one attachment via gRPC to the selected storage driver | Yes |
+| GET/POST/PATCH | `/api/sessions` and `/api/sessions/:id` | Request and manage a live session | Yes |
+| GET/POST | `/api/sessions/:id/events` | Read or append room events | Yes |
 
 ---
 
@@ -270,7 +284,7 @@ if (!response.ok) throw new Error(data.message || 'Could not create doubt');
 console.log(data.doubt);
 ```
 
-[`frontend/js/api.js`](frontend/js/api.js) wraps `fetch`, attaches the saved JWT when available, and turns API errors into readable messages. Login, signup and the core doubt load/create/claim/resolve/reply actions are connected to the backend. Some legacy dashboard features (notification/reputation state and the older alternate dashboard pages) still have local-storage code and should be migrated endpoint-by-endpoint before production.
+[`frontend/js/api.js`](frontend/js/api.js) wraps `fetch`, attaches the saved JWT when available, and turns API errors into readable messages. Login, signup, doubt actions, notifications, leaderboard, profile, uploads, and sessions use the backend. The older alternate dashboard pages remain legacy screens and should not be confused with the current app pages.
 
 ---
 
@@ -305,7 +319,9 @@ The client shape below maps onto the Mongoose models in `backend/models/`.
 - Passwords are hashed on the server; the API never returns the password hash.
 - Keep the Atlas URI and JWT secret only in `backend/.env`.
 - Configure Atlas Network Access narrowly.
-- This is a development foundation. Before public deployment, add rate limiting, stronger input validation, production HTTPS, and review token storage/session strategy.
+- Login and registration have IP-based rate limits. Keep production HTTPS enabled and review the localStorage JWT/session strategy before broad public use.
+- Rotate credentials immediately if an Atlas URI, database password, or JWT secret is accidentally shared; never paste secret values into source control, issues, or chat.
+- The GridFS storage option keeps uploads in Atlas, but it does not replace database backups. Configure and test Atlas backups before depending on stored attachments or reputation data.
 
 ---
 
@@ -314,7 +330,7 @@ The client shape below maps onto the Mongoose models in `backend/models/`.
 | Phase | Status | Details |
 |---|---|---|
 | Phase 1 | ✅ Complete | Vanilla JS, LocalStorage, all core features |
-| Phase 2 | 🚧 In progress | Express + MongoDB Atlas + JWT — auth, doubts, replies, events and notifications served by the API; remaining dashboard reads still migrating off localStorage |
+| Phase 2 | 🚧 In progress | Express + MongoDB Atlas + JWT — core doubt, notification, leaderboard, profile and room flows use the API; remaining work includes email verification/reset, search and pagination, realtime delivery, TURN, backups and account lifecycle features |
 
 ---
 
