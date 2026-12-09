@@ -19,6 +19,8 @@ export default function RoomApp() {
   const [session, setSession] = useState(null);
   const [meId, setMeId] = useState(() => currentUser()?.id || null);
   const [error, setError] = useState('');
+  const [decisionError, setDecisionError] = useState('');
+  const [decisionBusy, setDecisionBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [messages, setMessages] = useState([]);
@@ -141,6 +143,30 @@ export default function RoomApp() {
       clearTimeout(timer);
     };
   }, [session?.status, sessionId, applyEvent]);
+
+  useEffect(() => {
+    if (!session || session.status !== 'requested') return undefined;
+
+    let alive = true;
+    let timer = null;
+
+    async function refreshRequest() {
+      try {
+        const data = await api.getSession(sessionId);
+        if (alive) setSession(data.session);
+      } catch (_error) {
+        // A temporary network failure should not hide the pending decision controls.
+      } finally {
+        if (alive) timer = setTimeout(refreshRequest, 5000);
+      }
+    }
+
+    timer = setTimeout(refreshRequest, 5000);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [session?.status, sessionId]);
 
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ block: 'end' });
@@ -358,6 +384,19 @@ export default function RoomApp() {
     }
   }
 
+  async function decideSession(action) {
+    setDecisionBusy(true);
+    setDecisionError('');
+    try {
+      const data = await api.updateSession(sessionId, action, action === 'accept' ? 'chat' : undefined);
+      setSession(data.session);
+    } catch (decisionFailure) {
+      setDecisionError(decisionFailure.message || 'Could not update this live-session request.');
+    } finally {
+      setDecisionBusy(false);
+    }
+  }
+
   if (loading) return <div className="sx-room sx-room--center">Opening room…</div>;
 
   if (error) {
@@ -375,12 +414,40 @@ export default function RoomApp() {
   if (!session) return null;
 
   if (session.status === 'requested') {
+    const askerId = session.asker?.id || session.asker?._id;
+    const canDecide = meId && String(askerId) === String(meId);
+
     return (
       <div className="sx-room sx-room--center">
-        <h1 className="sx-room__title">Waiting for an answer</h1>
+        <h1 className="sx-room__title">{canDecide ? 'Live session request' : 'Waiting for an answer'}</h1>
         <p className="sx-muted">
-          {session.asker?.name} has not accepted this live session yet. The room opens as soon as they do.
+          {canDecide
+            ? `${session.requester?.name || 'A helper'} wants to start a live session for “${session.doubt?.title || 'your doubt'}”.`
+            : `${session.asker?.name || 'The student'} has not accepted this live session yet. The room opens as soon as they do.`}
         </p>
+        {canDecide && (
+          <>
+            <div className="sx-dock__item-actions">
+              <button
+                type="button"
+                className="sx-btn sx-btn--primary"
+                disabled={decisionBusy}
+                onClick={() => decideSession('accept')}
+              >
+                {decisionBusy ? 'Updating…' : 'Accept live session'}
+              </button>
+              <button
+                type="button"
+                className="sx-btn sx-btn--ghost"
+                disabled={decisionBusy}
+                onClick={() => decideSession('decline')}
+              >
+                Reject request
+              </button>
+            </div>
+            {decisionError && <p className="sx-error">{decisionError}</p>}
+          </>
+        )}
         <a className="sx-btn sx-btn--ghost" href="dashboard.html">
           Back to dashboard
         </a>
