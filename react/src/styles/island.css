@@ -555,19 +555,12 @@ body.sx-room-page {
 
 .sx-room__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  grid-template-areas: 'media chat' 'editor editor';
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: 14px;
 }
 
-.sx-room__media { grid-area: media; }
-.sx-room__chat { grid-area: chat; }
-.sx-room__editor { grid-area: editor; }
-
-.sx-room__media,
 .sx-room__chat,
-.sx-room__editor,
-.sx-board {
+.sx-room__editor {
   border: 1px solid var(--sx-line);
   border-radius: 14px;
   background: var(--sx-panel);
@@ -578,45 +571,6 @@ body.sx-room-page {
 }
 
 .sx-room__section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-
-.sx-video-wrap {
-  position: relative;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #020610;
-  border: 1px solid rgba(148, 197, 255, 0.12);
-  min-height: 240px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.sx-video { width: 100%; display: block; background: #020610; }
-.sx-video--remote { min-height: 240px; object-fit: cover; }
-
-.sx-video--local {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  width: 128px;
-  border-radius: 10px;
-  border: 1px solid var(--sx-line);
-  transform: scaleX(-1);
-}
-
-.sx-video__empty {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: var(--sx-muted);
-}
-
-.sx-video__icon { font-size: 1.6rem; opacity: 0.6; }
-.sx-media__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .sx-chat {
   flex: 1;
@@ -647,22 +601,9 @@ body.sx-room-page {
 
 .sx-editor { min-height: 200px; resize: vertical; }
 
-.sx-board__tools { display: flex; align-items: center; gap: 8px; }
-
-.sx-board__canvas {
-  width: 100%;
-  height: 260px;
-  border-radius: 10px;
-  background: #050c18;
-  border: 1px solid rgba(148, 197, 255, 0.12);
-  touch-action: none;
-  cursor: crosshair;
-}
-
 @media (max-width: 860px) {
   .sx-room__grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'media' 'chat' 'editor';
   }
 
   .sx-dock { right: 12px; bottom: 12px; }

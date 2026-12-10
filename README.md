@@ -330,7 +330,7 @@ The client shape below maps onto the Mongoose models in `backend/models/`.
 | Phase | Status | Details |
 |---|---|---|
 | Phase 1 | ✅ Complete | Vanilla JS, LocalStorage, all core features |
-| Phase 2 | 🚧 In progress | Express + MongoDB Atlas + JWT — core doubt, notification, leaderboard, profile and room flows use the API; remaining work includes email verification/reset, search and pagination, realtime delivery, TURN, backups and account lifecycle features |
+| Phase 2 | 🚧 In progress | Express + MongoDB Atlas + JWT — core doubt, notification, leaderboard, profile and room flows use the API; remaining work includes email verification/reset, search and pagination, realtime delivery, backups and account lifecycle features |
 
 ---
 

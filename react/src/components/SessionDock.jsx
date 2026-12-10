@@ -64,11 +64,11 @@ export default function SessionDock() {
     return () => clearInterval(timer.current);
   }, [load]);
 
-  async function act(session, action, mode) {
+  async function act(session, action) {
     setBusy(session.id);
     setError('');
     try {
-      const data = await api.updateSession(session.id, action, mode);
+      const data = await api.updateSession(session.id, action);
       setSessions((current) => current.map((item) => (item.id === session.id ? data.session : item)));
 
       if (action === 'accept') {
@@ -119,25 +119,9 @@ export default function SessionDock() {
                       type="button"
                       className="sx-btn sx-btn--primary sx-btn--sm"
                       disabled={busy === session.id}
-                      onClick={() => act(session, 'accept', 'chat')}
+                      onClick={() => act(session, 'accept')}
                     >
-                      💬 Chat
-                    </button>
-                    <button
-                      type="button"
-                      className="sx-btn sx-btn--ghost sx-btn--sm"
-                      disabled={busy === session.id}
-                      onClick={() => act(session, 'accept', 'audio')}
-                    >
-                      🎙 Voice
-                    </button>
-                    <button
-                      type="button"
-                      className="sx-btn sx-btn--ghost sx-btn--sm"
-                      disabled={busy === session.id}
-                      onClick={() => act(session, 'accept', 'video')}
-                    >
-                      🎥 Video
+                      Accept
                     </button>
                     <button
                       type="button"

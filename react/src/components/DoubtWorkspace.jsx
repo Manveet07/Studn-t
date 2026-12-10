@@ -168,7 +168,7 @@ export default function DoubtWorkspace({ doubtId }) {
             <button type="button" className="sx-btn sx-btn--primary" onClick={requestLive} disabled={requesting}>
               {requesting ? 'Sending…' : 'Request live session'}
             </button>
-            <span className="sx-muted sx-tiny">Chat is always available; camera and mic are optional.</span>
+            <span className="sx-muted sx-tiny">Use chat and shared code in the live room.</span>
           </div>
           {liveNotice && <p className="sx-notice">{liveNotice}</p>}
         </div>

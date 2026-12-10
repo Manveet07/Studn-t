@@ -1,5 +1,5 @@
 /*
- * Verify the live co-code room end to end.
+ * Verify the live chat and shared-code room end to end.
  *
  *   npm run verify:room
  *
@@ -79,7 +79,7 @@ async function main() {
   const requested = await call(`/doubts/${doubtId}/sessions`, {
     method: 'POST',
     token: helper.token,
-    body: { note: 'Share your screen, we will debug it together.' }
+    body: { note: 'Share your code, we will debug it together.' }
   });
   check('session requested', requested.status === 201, `status ${requested.status}`);
 
@@ -98,11 +98,11 @@ async function main() {
   const outsiderRead = await call(`/sessions/${sessionId}/events`, { token: outsider.token });
   check('outsider cannot read the room', outsiderRead.status === 403, `status ${outsiderRead.status}`);
 
-  // 3. Accept on chat first, then use the shared tools.
+  // 3. Accept the request, then use chat and shared code.
   const accepted = await call(`/sessions/${sessionId}`, {
     method: 'PATCH',
     token: asker.token,
-    body: { action: 'accept', mode: 'chat' }
+    body: { action: 'accept' }
   });
   check('session accepted', accepted.status === 200 && accepted.data.session?.status === 'accepted');
 
@@ -120,19 +120,26 @@ async function main() {
   });
   check('shared code event stored', code.status === 201 && code.data.event?.seq === 2);
 
-  const stroke = await call(`/sessions/${sessionId}/events`, {
+  const followupChat = await call(`/sessions/${sessionId}/events`, {
+    method: 'POST',
+    token: helper.token,
+    body: { type: 'chat', payload: { text: 'Now update the second line.' } }
+  });
+  check('follow-up chat event stored', followupChat.status === 201 && followupChat.data.event?.seq === 3);
+
+  const whiteboardEvent = await call(`/sessions/${sessionId}/events`, {
     method: 'POST',
     token: asker.token,
     body: { type: 'stroke', payload: { points: [[0.1, 0.2], [0.3, 0.4]], color: '#38bdf8', width: 3 } }
   });
-  check('whiteboard stroke stored', stroke.status === 201 && stroke.data.event?.seq === 3);
+  check('whiteboard events are disabled', whiteboardEvent.status === 400);
 
-  const signal = await call(`/sessions/${sessionId}/events`, {
+  const signalEvent = await call(`/sessions/${sessionId}/events`, {
     method: 'POST',
     token: helper.token,
     body: { type: 'signal', payload: { to: asker.id, kind: 'offer', sdp: { type: 'offer', sdp: 'v=0' } } }
   });
-  check('webrtc signal stored', signal.status === 201 && signal.data.event?.seq === 4);
+  check('media signalling events are disabled', signalEvent.status === 400);
 
   const tooBig = await call(`/sessions/${sessionId}/events`, {
     method: 'POST',
@@ -153,9 +160,10 @@ async function main() {
   const askerView = await call(`/sessions/${sessionId}/events?since=2`, { token: asker.token });
 
   const seqs = (helperView.data.events || []).map((event) => event.seq);
-  check('all events are returned in order', seqs.join(',') === '1,2,3,4', seqs.join(','));
+  check('all events are returned in order', seqs.join(',') === '1,2,3', seqs.join(','));
   check('session snapshot is included', helperView.data.session?.status === 'accepted');
-  check('since=2 skips older events', (askerView.data.events || []).every((event) => event.seq > 2));
+  const newerEvents = askerView.data.events || [];
+  check('since=2 returns only newer events', newerEvents.length === 1 && newerEvents[0].seq === 3);
   check('actor is populated for chat', Boolean(helperView.data.events?.[0]?.actor?.name));
 
   // 5. Ending closes the room to new events.
@@ -178,7 +186,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log('\nRoom transport verified: membership, sequencing, chat, code, whiteboard, signalling.');
+  console.log('\nRoom transport verified: membership, sequencing, chat and shared code.');
 }
 
 main().catch((error) => {

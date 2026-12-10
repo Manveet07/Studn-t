@@ -17,13 +17,12 @@ const RoomEvent = require('../models/RoomEvent');
 const MAX_EVENT_BYTES = 24 * 1024;
 const MAX_BATCH = 300;
 
-const ALLOWED_TYPES = new Set(['chat', 'code', 'stroke', 'clear', 'signal', 'presence']);
+const ALLOWED_TYPES = new Set(['chat', 'code']);
 
 function snapshot(session) {
   return {
     id: session.id,
     status: session.status,
-    mode: session.mode,
     eventSeq: session.eventSeq || 0,
     endedAt: session.endedAt
   };

@@ -9,7 +9,7 @@ router.get('/', requireAuth, controller.list);
 router.get('/:id', requireAuth, controller.getById);
 router.patch('/:id', requireAuth, controller.update);
 
-// Room transport: chat, shared editor, whiteboard and WebRTC signalling.
+// Room transport: chat and shared code.
 router.get('/:id/events', requireAuth, room.listEvents);
 router.post('/:id/events', requireAuth, room.postEvent);
 

@@ -153,7 +153,7 @@ exports.getById = async (req, res, next) => {
   }
 };
 
-// PATCH /api/sessions/:id — accept, decline, cancel, end
+// PATCH /api/sessions/:id — accept, decline, cancel or end
 exports.update = async (req, res, next) => {
   try {
     const session = await Session.findById(req.params.id);
@@ -167,7 +167,6 @@ exports.update = async (req, res, next) => {
     const isAsker = String(session.asker) === String(req.user._id);
     const isRequester = String(session.requester) === String(req.user._id);
     const action = String(req.body.action || '');
-    const mode = ['chat', 'audio', 'video'].includes(req.body.mode) ? req.body.mode : null;
 
     switch (action) {
       case 'accept': {
@@ -179,7 +178,6 @@ exports.update = async (req, res, next) => {
         }
         session.status = 'accepted';
         session.acceptedAt = new Date();
-        if (mode) session.mode = mode;
         await session.save();
         const sessionDoubt = await Doubt.findById(session.doubt).select('title').lean();
         await notifyUser({
@@ -192,7 +190,6 @@ exports.update = async (req, res, next) => {
             details: [
               `Doubt: "${sessionDoubt?.title || 'Live session'}"`,
               `Accepted by: ${req.user.name} (@${req.user.username})`,
-              `Mode: ${session.mode}`,
               `Session ID: ${session.id}`
             ],
             ctaLabel: 'Join the live room'
@@ -262,18 +259,8 @@ exports.update = async (req, res, next) => {
         await session.save();
         break;
       }
-      case 'mode': {
-        if (!mode) return res.status(400).json({ message: 'mode must be chat, audio or video.' });
-        if (session.status !== 'accepted') {
-          return res.status(409).json({ message: 'Join the session before choosing a mode.' });
-        }
-        session.mode = mode;
-        session.lastActivityAt = new Date();
-        await session.save();
-        break;
-      }
       default:
-        return res.status(400).json({ message: 'action must be accept, decline, cancel, end or mode.' });
+        return res.status(400).json({ message: 'action must be accept, decline, cancel or end.' });
     }
 
     await populate(session);

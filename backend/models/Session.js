@@ -2,13 +2,12 @@ const crypto = require('node:crypto');
 const mongoose = require('mongoose');
 
 /*
- * A live co-code session between exactly two people:
+ * A live chat and shared-code session between exactly two people:
  *   requester — the helper who asked for the call
  *   asker     — the student who posted the doubt and accepts or declines it
  *
  * roomId is generated up front so the room URL can be put in an email before
- * the session is even accepted. `mode` records the most involved media the
- * room is using; text chat is always available regardless of mode.
+ * the session is even accepted.
  */
 const sessionSchema = new mongoose.Schema({
   doubt: { type: mongoose.Schema.Types.ObjectId, ref: 'Doubt', required: true, index: true },
@@ -21,7 +20,6 @@ const sessionSchema = new mongoose.Schema({
     default: 'requested',
     index: true
   },
-  mode: { type: String, enum: ['chat', 'audio', 'video'], default: 'chat' },
   note: { type: String, default: '', maxlength: 300 },
   acceptedAt: { type: Date, default: null },
   endedAt: { type: Date, default: null },

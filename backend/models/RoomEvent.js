@@ -3,18 +3,16 @@ const mongoose = require('mongoose');
 /*
  * One realtime event inside a co-code room.
  *
- * Chat, shared editor state, whiteboard strokes and WebRTC signalling all use
- * this single append-only log, so the room needs one transport (a short poll on
- * GET /api/sessions/:id/events) instead of a socket server, a signalling server
- * and a canvas sync service. Events are ephemeral by design and expire after a
- * day; anything that must survive belongs on the Doubt/Reply/Session records.
+ * Chat and shared editor state use this append-only log. Events are ephemeral
+ * by design and expire after a day; anything that must survive belongs on the
+ * Doubt/Reply/Session records.
  */
 const roomEventSchema = new mongoose.Schema({
   session: { type: mongoose.Schema.Types.ObjectId, ref: 'Session', required: true, index: true },
   seq: { type: Number, required: true },
   type: {
     type: String,
-    enum: ['chat', 'code', 'stroke', 'clear', 'signal', 'presence'],
+    enum: ['chat', 'code'],
     required: true
   },
   actor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },

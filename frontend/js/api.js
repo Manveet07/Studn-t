@@ -225,14 +225,13 @@ export const api = {
     getSession: (id) =>
         apiRequest(`/sessions/${encodeURIComponent(id)}`),
 
-    updateSession: (id, action, mode) =>
+    updateSession: (id, action) =>
         apiRequest(
             `/sessions/${encodeURIComponent(id)}`,
-            { method: 'PATCH', body: mode ? { action, mode } : { action } }
+            { method: 'PATCH', body: { action } }
         ),
 
-    // Room transport: one append-only log carries chat, shared code, whiteboard
-    // strokes and WebRTC signalling for a co-code session.
+    // Room transport: one append-only log carries chat and shared code.
     getSessionEvents: (id, since = 0) =>
         apiRequest(
             `/sessions/${encodeURIComponent(id)}/events?since=${encodeURIComponent(since)}`
