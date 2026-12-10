@@ -32,17 +32,17 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: |
-            backend/package-lock.json
-            react/package-lock.json
-      - run: npm ci --prefix backend
-      - run: npm ci --prefix react
-      - run: npm run build --prefix react
-      - run: npm run verify:project --prefix backend
-      - run: npm run verify:rate-limits --prefix backend
-      - run: node backend/scripts/seed-verification-users.js
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix server
+      - run: npm run build
+      - run: npm run verify:project --prefix server
+      - run: npm run verify:rate-limits --prefix server
+      - run: node server/scripts/seed-verification-users.js
       - name: Start API
         run: |
-          node backend/server.js > api.log 2>&1 &
+          node server/server.js > api.log 2>&1 &
           echo $! > api.pid
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:5000/api/health > /dev/null; then
@@ -52,5 +52,5 @@ jobs:
           done
           cat api.log
           exit 1
-      - run: npm run verify:grpc --prefix backend
-      - run: npm run verify:room --prefix backend
+      - run: npm run verify:grpc --prefix server
+      - run: npm run verify:room --prefix server

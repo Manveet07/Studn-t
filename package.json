@@ -1,0 +1,25 @@
+{
+  "name": "studnt",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Studn't React application and API server.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview",
+    "start:server": "npm --prefix server start",
+    "verify:server": "npm --prefix server run verify:project",
+    "verify:room": "npm --prefix server run verify:room",
+    "verify:grpc": "npm --prefix server run verify:grpc",
+    "verify:rate-limits": "npm --prefix server run verify:rate-limits"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.0",
+    "vite": "^8.4.0"
+  }
+}

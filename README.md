@@ -12,29 +12,29 @@
 ## Screenshots
 
 ### Landing Page
-![Landing](frontend/assets/screenshots/landing.png)
+![Landing](public/assets/screenshots/landing.png)
 
 ### Dashboard — Live Doubt Pool
-![Dashboard](frontend/assets/screenshots/dashboard.png)
+![Dashboard](public/assets/screenshots/dashboard.png)
 > Doubts float as bubbles — bigger means higher urgency, brighter glow means stronger skill match with you.
 
 ### Post a Doubt
-![Post Doubt](frontend/assets/screenshots/post-doubt.png)
+![Post Doubt](public/assets/screenshots/post-doubt.png)
 
 ### Notifications
-![Notifications](frontend/assets/screenshots/notifications.png)
+![Notifications](public/assets/screenshots/notifications.png)
 
 ### Profile
-![Profile](frontend/assets/screenshots/profile.png)
+![Profile](public/assets/screenshots/profile.png)
 
 ### Leaderboard
-![Leaderboard](frontend/assets/screenshots/leaderboard.png)
+![Leaderboard](public/assets/screenshots/leaderboard.png)
 
 ### Sign Up
-![Signup](frontend/assets/screenshots/signup.png)
+![Signup](public/assets/screenshots/signup.png)
 
 ### Login
-![Login](frontend/assets/screenshots/login.png)
+![Login](public/assets/screenshots/login.png)
 
 ---
 
@@ -112,16 +112,16 @@ newRep = decayFactor × previousRep + (1 − decayFactor) × avgOfRecentRatings
 
 | Layer | Tech |
 |---|---|
-| UI | Vanilla HTML / CSS / JavaScript (ES6 modules) |
-| Backend | Node.js + Express REST API (`backend/`) |
+| UI | React 19 + Vite |
+| API server | Node.js + Express REST API (`server/`) |
 | Database | MongoDB Atlas with Mongoose |
 | Auth | bcrypt password hashing + JWT bearer tokens |
-| API client | [`frontend/js/api.js`](frontend/js/api.js) — native `fetch()` wrapper |
+| API client | [`src/services/api.js`](src/services/api.js) — native `fetch()` wrapper |
 | Canvas | `<canvas>` API — bubble physics + background animations |
-| Routing | Multi-page HTML — no SPA framework |
-| Build | None — frontend is static, backend runs `node server.js` |
+| Routing | React page routes in `src/routes/` |
+| Build | Vite creates the static app in `dist/`; the API runs separately |
 
-**Dependency rule:** [`frontend/js/api.js`](frontend/js/api.js) is the only module that calls the backend, and `store.js` is the only module that touches `localStorage`. Every other module goes through one of those two.
+**Dependency rule:** [`src/services/api.js`](src/services/api.js) is the only module that calls the API, and [`src/utils/store.js`](src/utils/store.js) is the only module that touches `localStorage`.
 
 ---
 
@@ -129,47 +129,24 @@ newRep = decayFactor × previousRep + (1 − decayFactor) × avgOfRecentRatings
 
 ```
 /
-├── frontend/                    Static site — HTML, CSS, JS
-│   ├── index.html               Landing page
-│   ├── signup.html              Multi-step skill questionnaire
-│   ├── login.html               Login (JWT)
-│   ├── dashboard.html           Main app — bubble pool + my doubts
-│   ├── profile.html             Own profile + public view (?id=xxx)
-│   ├── leaderboard.html         Reputation rankings
-│   ├── assets/screenshots/      Product screenshots
-│   ├── css/                     Design tokens, base, components, per-page
-│   └── js/
-│       ├── api.js               fetch() client — attaches JWT, the only file that talks to the API
-│       ├── runtime-config.js    API_BASE_URL — change this when deploying
-│       ├── store.js             localStorage abstraction (legacy client state)
-│       ├── models.js            User/Doubt factory functions + validation
-│       ├── categories.js        Fixed category taxonomy — single source of truth
-│       ├── urgency.js           Urgency levels + priority factor
-│       ├── bubbles.js           Canvas bubble physics + rendering
-│       ├── cursor.js            Custom cursor + magnetic buttons
-│       ├── loading.js           Animated loading screen
-│       ├── transitions.js       Page transition system
-│       ├── sphere-bg.js         Background 3D sphere animation
-│       ├── algorithms/
-│       │   ├── matchScore.js        Pure — doubt ↔ user skill fit
-│       │   ├── priorityScore.js     Pure — doubt ranking in the pool
-│       │   └── reputationScore.js    Pure — decay-weighted reputation
-│       ├── services/
-│       │   └── leaderboardService.js
-│       └── pages/               landing, signup, login, dashboard, profile, leaderboard
-│
-├── backend/                     Express REST API
-│   ├── server.js                Entry — CORS, routes, error handler
-│   ├── config/db.js             Mongoose connection
-│   ├── routes/                  auth, users, doubts, replies, events, notifications
-│   ├── controllers/             Request handlers
-│   ├── middleware/auth.js       JWT verification
-│   ├── models/                  User, Doubt, Reply, Notification, ContributionEvent
-│   ├── scripts/verify-project.js
-│   └── .env.example             Copy to .env and fill in — never commit .env
-│
-└── render.yaml                  Render deploy blueprint
+├── src/
+│   ├── App.jsx
+│   ├── components/              Shared React UI, grouped by role
+│   ├── context/                 Authentication and application state
+│   ├── hooks/                   Shared React hooks
+│   ├── pages/                   Landing, auth, dashboard, profile, leaderboard, room
+│   ├── routes/                  React route dispatch and guards
+│   ├── services/                API client and domain services
+│   ├── styles/                  App and page styles
+│   └── utils/                   Models, algorithms, storage and helpers
+├── public/assets/               Static assets copied to dist/
+├── server/                      Express API, MongoDB models, gRPC services
+├── package.json                 Root Vite/React app scripts
+├── vite.config.js
+└── render.yaml                  Render API deploy blueprint
 ```
+
+The React app shell, route guards, auth context, and room features live in `src/`. To avoid changing existing page behavior during the move, the main legacy page templates and DOM controllers are currently retained under `src/services/compat/` and mounted by React page wrappers. This is a compatibility stage, not yet a full component-by-component rewrite of every screen.
 
 ---
 
@@ -185,31 +162,40 @@ cd Studn-t
 1. Create a MongoDB Atlas cluster and database user.
 2. In Atlas Network Access, allow your current IP address (avoid `0.0.0.0/0` except for temporary testing).
 3. Copy the Node.js connection string.
-4. Create `backend/.env` by copying `backend/.env.example`.
-5. Replace `MONGODB_URI` with your connection string — URL-encode special characters in the database username/password if needed — and set a long random `JWT_SECRET`.
+4. Create `server/.env` and set `MONGODB_URI` to your connection string — URL-encode special characters in the database username/password if needed — plus a long random `JWT_SECRET`.
 6. Local uploads use disk. Production uploads use MongoDB GridFS when `STORAGE_DRIVER=gridfs`; file data then counts toward your Atlas storage quota.
 7. Never commit `.env` or share credentials publicly.
 
-### 2. Start the backend
+### 2. Install dependencies
 
 ```bash
-cd backend
 npm install
-npm run dev        # or: npm start
+```
+
+Install the API dependencies in a second terminal:
+
+```bash
+cd server
+npm install
+npm run dev
 ```
 
 The API runs at `http://localhost:5000`. Check `http://localhost:5000/api/health`.
 
-### 3. Start the frontend
+### 3. Start the React app
 
-Serve `frontend/` with VS Code Live Server (or any static server) — for example `http://127.0.0.1:5500`. Don't open the HTML as `file://`; ES module imports are blocked there.
+From the project root:
 
-The frontend's local API base URL is `http://localhost:5000/api`, set in [`frontend/js/runtime-config.js`](frontend/js/runtime-config.js). Use Live Server on port `5500` unless you also change `FRONTEND_ORIGIN` in `backend/.env`.
+```bash
+npm run dev
+```
 
-### 4. Deploy the frontend and backend
+Vite serves the app at `http://localhost:5173` and proxies API and upload requests to the local server. Set `VITE_API_BASE_URL` only when using a non-default API URL.
 
-- Deploy the backend using `render.yaml`. Set `MONGODB_URI` and `JWT_SECRET` in Render's environment settings. `FRONTEND_ORIGIN` is set to `https://stud-nt.netlify.app` in the blueprint.
-- Deploy the repository's `frontend/` directory to Netlify; [`netlify.toml`](netlify.toml) sets the publish directory and proxies `/api/*` and `/uploads/*` to `https://studn-t.onrender.com`.
+### 4. Deploy the app and API
+
+- Deploy the API using `render.yaml`. The service root is `server/`; set `MONGODB_URI` and `JWT_SECRET` in Render's environment settings. `FRONTEND_ORIGIN` is set to `https://stud-nt.netlify.app` in the blueprint.
+- Deploy the repository root to Netlify; [`netlify.toml`](netlify.toml) builds the React app into `dist/` and proxies `/api/*` and `/uploads/*` to `https://studn-t.onrender.com`.
 - The Netlify proxy target and media base URL are set to `https://studn-t.onrender.com`. If the Render service URL changes, update the proxy targets in `netlify.toml` and `PUBLIC_BASE_URL` in Render.
 - Render selects GridFS for uploads. This is durable across service redeploys, but consumes Atlas database storage; monitor your cluster quota.
 - The database health endpoint is `GET /api/health`. CI exercises the project, rate limits, gRPC upload/download, and room flows against a disposable MongoDB service.
@@ -284,13 +270,13 @@ if (!response.ok) throw new Error(data.message || 'Could not create doubt');
 console.log(data.doubt);
 ```
 
-[`frontend/js/api.js`](frontend/js/api.js) wraps `fetch`, attaches the saved JWT when available, and turns API errors into readable messages. Login, signup, doubt actions, notifications, leaderboard, profile, uploads, and sessions use the backend. The older alternate dashboard pages remain legacy screens and should not be confused with the current app pages.
+[`src/services/api.js`](src/services/api.js) wraps `fetch`, attaches the saved JWT when available, and turns API errors into readable messages. Login, signup, doubt actions, notifications, leaderboard, profile, uploads, and sessions use the API server.
 
 ---
 
 ## Data Model
 
-The client shape below maps onto the Mongoose models in `backend/models/`.
+The client shape below maps onto the Mongoose models in `server/models/`.
 
 ```js
 // users
@@ -317,7 +303,7 @@ The client shape below maps onto the Mongoose models in `backend/models/`.
 ## Security Notes
 
 - Passwords are hashed on the server; the API never returns the password hash.
-- Keep the Atlas URI and JWT secret only in `backend/.env`.
+- Keep the Atlas URI and JWT secret only in `server/.env`.
 - Configure Atlas Network Access narrowly.
 - Login and registration have IP-based rate limits. Keep production HTTPS enabled and review the localStorage JWT/session strategy before broad public use.
 - Rotate credentials immediately if an Atlas URI, database password, or JWT secret is accidentally shared; never paste secret values into source control, issues, or chat.
