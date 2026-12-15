@@ -106,7 +106,10 @@ if (storage.driver === 'gridfs') {
 
 app.use((req, res) => res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` }));
 app.use((err, _req, res, _next) => {
-  console.error(err);
+  if (res.headersSent) return _next(err);
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ message: 'Malformed JSON request.' });
+  if (err.type === 'entity.too.large') return res.status(413).json({ message: 'Request body is too large.' });
+  console.error(err.message);
   if (err.code === 11000) return res.status(409).json({ message: 'Username or email already exists.' });
   if (err.name === 'ValidationError') return res.status(400).json({ message: err.message });
   if (err.name === 'CastError') return res.status(400).json({ message: 'Invalid ID format.' });

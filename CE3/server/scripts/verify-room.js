@@ -51,6 +51,10 @@ async function login(identifier) {
 async function main() {
   console.log(`Room verification against ${BASE}`);
 
+  const malformed = await fetch(BASE + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"password":' });
+  check('malformed JSON returns 400', malformed.status === 400);
+  const oversized = await fetch(BASE + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'x'.repeat(1024 * 1024 + 1) }) });
+  check('oversized JSON returns 413', oversized.status === 413);
   const invalidLogin = await call('/auth/login', { method: 'POST', body: { identifier: 'plantester', password: { invalid: true } } });
   check('non-string login password refused', invalidLogin.status === 400);
   const invalidRegistration = await call('/auth/register', { method: 'POST', body: { name: 'Test User', username: 'invalidtest', email: 'invalid@example.com', password: 12345678 } });
