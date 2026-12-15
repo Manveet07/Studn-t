@@ -415,11 +415,15 @@ function initPasswordToggles() {
   if (suPwToggle && pwInput) {
     suPwToggle.addEventListener('click', () => {
       pwInput.type = pwInput.type === 'password' ? 'text' : 'password';
+      suPwToggle.setAttribute('aria-pressed', String(pwInput.type === 'text'));
+      suPwToggle.setAttribute('aria-label', pwInput.type === 'text' ? 'Hide password' : 'Show password');
     });
   }
   if (suCpwToggle && cpwInput) {
     suCpwToggle.addEventListener('click', () => {
       cpwInput.type = cpwInput.type === 'password' ? 'text' : 'password';
+      suCpwToggle.setAttribute('aria-pressed', String(cpwInput.type === 'text'));
+      suCpwToggle.setAttribute('aria-label', cpwInput.type === 'text' ? 'Hide password' : 'Show password');
     });
   }
 }

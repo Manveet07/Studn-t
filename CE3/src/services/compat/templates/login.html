@@ -47,12 +47,12 @@
             <label class="pd-field__label" for="login-password">Password</label>
           </div>
           <input class="pd-field__input" type="password" id="login-password" placeholder="Enter your password" autocomplete="current-password">
-          <button type="button" class="pd-field__password-toggle" id="login-pw-toggle">
+          <button type="button" class="pd-field__password-toggle" id="login-pw-toggle" aria-label="Show password" aria-pressed="false" aria-controls="login-password">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
 
-        <div class="pd-errors" id="login-errors"></div>
+        <div class="pd-errors" id="login-errors" role="alert" aria-live="polite"></div>
 
         <button type="submit" class="pd-btn pd-btn--cta" style="width:100%; margin-top: var(--space-2);" id="login-submit">Log In →</button>
       </form>

@@ -138,6 +138,8 @@ function initPasswordToggle() {
   pwToggle.addEventListener('click', () => {
     const isPassword = passwordInput.type === 'password';
     passwordInput.type = isPassword ? 'text' : 'password';
+    pwToggle.setAttribute('aria-pressed', String(isPassword));
+    pwToggle.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
   });
 }
 
