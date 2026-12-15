@@ -37,24 +37,34 @@ jobs:
           cache-dependency-path: |
             CE3/package-lock.json
             CE3/server/package-lock.json
-      - run: npm ci
-      - run: npm ci --prefix server
-      - run: npm run build
+      - name: Verify hosting configuration contract
+        run: python3 scripts/verify-deploy.py
+      - name: Netlify build (exact configured command)
+        run: npm ci --include=dev && npm run build
+      - name: Render install (production dependencies only)
+        working-directory: CE3/server
+        run: npm ci --omit=dev
       - run: npm run verify:project --prefix server
       - run: npm run verify:rate-limits --prefix server
       - run: node server/scripts/seed-verification-users.js
       - name: Start API
+        working-directory: CE3/server
+        env:
+          NODE_ENV: production
         run: |
-          node server/server.js > api.log 2>&1 &
-          echo $! > api.pid
+          npm start > ../api.log 2>&1 &
+          echo $! > ../api.pid
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:5000/api/health > /dev/null; then
               exit 0
             fi
             sleep 2
           done
-          cat api.log
+          cat ../api.log
           exit 1
+      - name: Verify production API health contract
+        run: |
+          node -e "fetch('http://127.0.0.1:5000/api/health').then(async r => { const h=await r.json(); if(!r.ok || h.status!=='ok' || h.db!=='up') throw Error(JSON.stringify(h)); console.log(h); })"
       - run: npm run verify:grpc --prefix server
       - run: npm run verify:room --prefix server
       - name: Audit locked frontend dependencies
