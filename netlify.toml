@@ -1,6 +1,10 @@
 [build]
-  command = "npm run build"
+  base = "CE3"
+  command = "npm ci --include=dev && npm run build"
   publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
 
 [[redirects]]
   from = "/api/*"

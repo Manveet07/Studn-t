@@ -6,8 +6,8 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     services:
       mongodb:
         image: mongo:7.0
@@ -25,6 +25,9 @@ jobs:
       GRIDFS_BUCKET_NAME: uploads
       PUBLIC_BASE_URL: http://127.0.0.1:5000
       PORT: 5000
+    defaults:
+      run:
+        working-directory: CE3
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,25 +35,62 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: |
-            package-lock.json
-            server/package-lock.json
-      - run: npm ci
-      - run: npm ci --prefix server
-      - run: npm run build
+            CE3/package-lock.json
+            CE3/server/package-lock.json
+      - name: Verify hosting configuration contract
+        run: python3 scripts/verify-deploy.py
+      - name: Netlify build (exact configured command)
+        run: npm ci --include=dev && npm run build
+      - name: Render install (production dependencies only)
+        working-directory: CE3/server
+        run: npm ci --omit=dev
       - run: npm run verify:project --prefix server
       - run: npm run verify:rate-limits --prefix server
       - run: node server/scripts/seed-verification-users.js
       - name: Start API
+        working-directory: CE3/server
+        env:
+          NODE_ENV: production
         run: |
-          node server/server.js > api.log 2>&1 &
-          echo $! > api.pid
+          npm start > ../api.log 2>&1 &
+          echo $! > ../api.pid
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:5000/api/health > /dev/null; then
               exit 0
             fi
             sleep 2
           done
-          cat api.log
+          cat ../api.log
           exit 1
+      - name: Verify production API health contract
+        run: |
+          node -e "fetch('http://127.0.0.1:5000/api/health').then(async r => { const h=await r.json(); if(!r.ok || h.status!=='ok' || h.db!=='up') throw Error(JSON.stringify(h)); console.log(h); })"
       - run: npm run verify:grpc --prefix server
       - run: npm run verify:room --prefix server
+      - name: Audit locked frontend dependencies
+        run: npm audit --audit-level=high
+        continue-on-error: true
+      - name: Audit locked backend dependencies
+        run: npm audit --prefix server --audit-level=high
+        continue-on-error: true
+      - name: Install isolated browser test tooling
+        run: |
+          npm install --no-save --package-lock=false playwright@1.66.0
+          npx playwright install --with-deps chromium
+      - name: Test production frontend in Chromium
+        run: |
+          npm run preview -- --strictPort --host 127.0.0.1 --port 4173 > preview.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/browser-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ce3-browser-evidence
+          path: |
+            CE3/browser-evidence/
+            CE3/preview.log
+            CE3/api.log
+          if-no-files-found: ignore
