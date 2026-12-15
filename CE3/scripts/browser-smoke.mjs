@@ -19,7 +19,8 @@ try {
       await page.goto(base + '/dashboard.html');
       await page.waitForURL('**/login.html');
       await page.locator('#login-form').waitFor({ state: 'visible' });
-      const toggle = page.getByRole('button', { name: 'Show password' });
+      const toggle = page.locator('#login-pw-toggle');
+      assert.equal(await toggle.getAttribute('aria-label'), 'Show password');
       await toggle.click();
       await page.waitForFunction(() => document.querySelector('#login-password').type === 'text');
       assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
