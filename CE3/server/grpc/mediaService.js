@@ -1,5 +1,5 @@
 const grpc = require('@grpc/grpc-js');
-const { MAX_UPLOAD_BYTES, isAllowedMime, kindForMime } = require('../config/uploads');
+const { MAX_UPLOAD_BYTES, isAllowedMime, kindForMime, matchesFileSignature } = require('../config/uploads');
 const storage = require('../storage');
 
 /*
@@ -59,6 +59,9 @@ function uploadFile(call, callback) {
       }
 
       const buffer = Buffer.concat(chunks, size);
+      if (!matchesFileSignature(buffer, declaredMime)) {
+        return callback({ code: grpc.status.INVALID_ARGUMENT, message: 'File content does not match its declared type.' });
+      }
       const stored = await storage.saveBuffer(buffer, { mime: declaredMime, originalName: declaredName });
 
       callback(null, {

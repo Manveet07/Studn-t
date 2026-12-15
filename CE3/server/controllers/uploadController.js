@@ -3,7 +3,7 @@ const Attachment = require('../models/Attachment');
 const Doubt = require('../models/Doubt');
 const Reply = require('../models/Reply');
 const mediaClient = require('../grpc/clients');
-const { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB, isAllowedMime, kindForMime } = require('../config/uploads');
+const { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB, isAllowedMime, kindForMime, matchesFileSignature } = require('../config/uploads');
 
 /*
  * POST /api/uploads
@@ -42,6 +42,10 @@ exports.create = async (req, res, next) => {
   try {
     if (!req.file) {
       return res.status(400).json({ message: 'No file uploaded. Send one file in the "file" field.' });
+    }
+
+    if (!matchesFileSignature(req.file.buffer, req.file.mimetype)) {
+      return res.status(400).json({ message: 'File content does not match its declared type.' });
     }
 
     const doubtId = String(req.body.doubtId || '').trim();

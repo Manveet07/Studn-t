@@ -15,6 +15,14 @@ const SAMPLE = Buffer.from(
 );
 
 async function main() {
+  let rejectedMismatch = false;
+  try {
+    await clients.uploadFile({ buffer: SAMPLE, filename: 'mismatch.png', mime: 'image/png', ownerId: 'verify-grpc' });
+  } catch (error) {
+    rejectedMismatch = /does not match/.test(error.message);
+  }
+  if (!rejectedMismatch) throw new Error('gRPC accepted a mismatched image.');
+
   const stored = await clients.uploadFile({
     buffer: SAMPLE,
     filename: 'grpc-check.txt',
