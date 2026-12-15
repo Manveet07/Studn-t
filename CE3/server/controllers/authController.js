@@ -14,11 +14,12 @@ function makeToken(user) {
 
 exports.register = async (req, res, next) => {
   try {
-    const { name, username, email, password, university, campus, year, branch, bio, academicSkills, nonAcademicSkills } = req.body;
-    if (!name || !username || !email || !password) {
+    const { name, username, email, password, university, campus, year, branch, bio, academicSkills, nonAcademicSkills } = req.body || {};
+    if (![name, username, email, password].every(value => typeof value === 'string' && value.trim())) {
       return res.status(400).json({ message: 'Name, username, email and password are required.' });
     }
-    if (String(password).length < 6) return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+    if (password.length < 6) return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+    if (Buffer.byteLength(password, 'utf8') > 72) return res.status(400).json({ message: 'Password must be at most 72 UTF-8 bytes.' });
     const normalizedUsername = String(username).trim().toLowerCase();
     const normalizedEmail = String(email).trim().toLowerCase();
 
@@ -46,8 +47,8 @@ exports.register = async (req, res, next) => {
 
 exports.login = async (req, res, next) => {
   try {
-    const { identifier, password } = req.body;
-    if (!identifier || !password) return res.status(400).json({ message: 'Username/email and password are required.' });
+    const { identifier, password } = req.body || {};
+    if (typeof identifier !== 'string' || !identifier.trim() || typeof password !== 'string' || !password) return res.status(400).json({ message: 'Username/email and password are required.' });
     const key = String(identifier).trim().toLowerCase();
     const user = await User.findOne({ $or: [{ username: key }, { email: key }] }).select('+passwordHash');
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {

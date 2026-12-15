@@ -51,6 +51,13 @@ async function login(identifier) {
 async function main() {
   console.log(`Room verification against ${BASE}`);
 
+  const invalidLogin = await call('/auth/login', { method: 'POST', body: { identifier: 'plantester', password: { invalid: true } } });
+  check('non-string login password refused', invalidLogin.status === 400);
+  const invalidRegistration = await call('/auth/register', { method: 'POST', body: { name: 'Test User', username: 'invalidtest', email: 'invalid@example.com', password: 12345678 } });
+  check('non-string registration password refused', invalidRegistration.status === 400);
+  const longPassword = await call('/auth/register', { method: 'POST', body: { name: 'Test User', username: 'invalidtest', email: 'invalid@example.com', password: 'é'.repeat(37) } });
+  check('bcrypt byte limit enforced during registration', longPassword.status === 400);
+
   const asker = await login('plantester');
   const helper = await login('helperone');
   const outsider = await login('outsider1');
