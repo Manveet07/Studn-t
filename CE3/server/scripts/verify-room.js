@@ -159,6 +159,13 @@ async function main() {
   });
   check('oversized event refused', tooBig.status === 413, `status ${tooBig.status}`);
 
+  const arrayPayload = await call(`/sessions/${sessionId}/events`, {
+    method: 'POST',
+    token: helper.token,
+    body: { type: 'chat', payload: [] }
+  });
+  check('array payload refused', arrayPayload.status === 400);
+
   const badType = await call(`/sessions/${sessionId}/events`, {
     method: 'POST',
     token: helper.token,

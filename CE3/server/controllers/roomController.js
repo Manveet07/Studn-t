@@ -91,7 +91,7 @@ exports.postEvent = async (req, res, next) => {
 
     const payload = req.body.payload === undefined ? {} : req.body.payload;
 
-    if (typeof payload !== 'object' || payload === null) {
+    if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
       return res.status(400).json({ message: 'payload must be an object.' });
     }
 
@@ -99,11 +99,13 @@ exports.postEvent = async (req, res, next) => {
       return res.status(413).json({ message: 'That message is too large for the room.' });
     }
 
-    const bumped = await Session.findByIdAndUpdate(
-      session._id,
+    const bumped = await Session.findOneAndUpdate(
+      { _id: session._id, status: 'accepted' },
       { $inc: { eventSeq: 1 }, $set: { lastActivityAt: new Date() } },
       { new: true, select: 'eventSeq' }
     );
+
+    if (!bumped) return res.status(409).json({ message: 'This session is no longer live.' });
 
     const event = await RoomEvent.create({
       session: session._id,
