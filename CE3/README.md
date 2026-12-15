@@ -1,5 +1,9 @@
 # Studn't — Peer Doubt Resolution Platform
 
+## 🚀 Live Demo
+
+**[Visit Studn’t – Live Website](https://stud-nt.netlify.app/)**
+
 > **Help that floats to the right people.**  
 > Post a doubt, get matched by skill, and help others in return. No more shouting into the void — your question finds the one person who knows.
 
