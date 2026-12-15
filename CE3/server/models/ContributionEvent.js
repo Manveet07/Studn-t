@@ -9,4 +9,7 @@ const contributionEventSchema = new mongoose.Schema({
   metadata: { type: mongoose.Schema.Types.Mixed, default: {} }
 }, { timestamps: true });
 
+contributionEventSchema.index({ createdAt: 1, user: 1 });
+contributionEventSchema.index({ user: 1, createdAt: -1 });
+
 module.exports = mongoose.model('ContributionEvent', contributionEventSchema);
