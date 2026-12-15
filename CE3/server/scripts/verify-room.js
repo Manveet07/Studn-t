@@ -86,6 +86,14 @@ async function main() {
   const doubtId = created.data.doubt?.id || created.data.doubt?._id;
   if (!doubtId) throw new Error('No doubt id returned.');
 
+  const raceDoubt = await call('/doubts', { method: 'POST', token: asker.token, body: { title: 'Concurrent claim regression', description: 'Only one helper can claim this.' } });
+  const raceId = raceDoubt.data.doubt?.id;
+  if (!raceId) throw new Error('Missing race fixture.');
+  const claims = await Promise.all([helper, outsider].map(user => call('/doubts/' + raceId + '/claim', { method: 'POST', token: user.token, body: {} })));
+  check('only one simultaneous claim succeeds', claims.map(r => r.status).sort().join(',') === '200,409');
+  const resolutions = await Promise.all([1, 2].map(() => call('/doubts/' + raceId + '/resolve', { method: 'POST', token: asker.token, body: {} })));
+  check('only one simultaneous resolution succeeds', resolutions.map(r => r.status).sort().join(',') === '200,409');
+
   // 2. Session request + guard rails.
   const requested = await call(`/doubts/${doubtId}/sessions`, {
     method: 'POST',

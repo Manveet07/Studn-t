@@ -247,7 +247,7 @@ exports.update = async (req, res, next) => {
 // CLAIM doubt: +5 points to the helper
 exports.claim = async (req, res, next) => {
   try {
-    const doubt = await Doubt.findById(req.params.id);
+    let doubt = await Doubt.findById(req.params.id);
 
     if (!doubt) {
       return res.status(404).json({
@@ -267,10 +267,12 @@ exports.claim = async (req, res, next) => {
       });
     }
 
-    doubt.status = 'claimed';
-    doubt.claimedBy = req.user._id;
-    doubt.claimedAt = new Date();
-    await doubt.save();
+    doubt = await Doubt.findOneAndUpdate(
+      { _id: doubt._id, status: 'open' },
+      { $set: { status: 'claimed', claimedBy: req.user._id, claimedAt: new Date() } },
+      { new: true, runValidators: true }
+    );
+    if (!doubt) return res.status(409).json({ message: 'This doubt is no longer open.' });
 
     const event = await awardContribution({
       userId: req.user._id,
@@ -380,7 +382,7 @@ exports.addReply = async (req, res, next) => {
 // RESOLVE doubt: +10 points to the assigned helper
 exports.resolve = async (req, res, next) => {
   try {
-    const doubt = await Doubt.findById(req.params.id);
+    let doubt = await Doubt.findById(req.params.id);
 
     if (!doubt) {
       return res.status(404).json({
@@ -394,9 +396,9 @@ exports.resolve = async (req, res, next) => {
       });
     }
 
-    if (doubt.status === 'resolved') {
+    if (doubt.status !== 'claimed') {
       return res.status(409).json({
-        message: 'This doubt is already resolved.'
+        message: 'Only a claimed doubt can be resolved.'
       });
     }
 
@@ -406,9 +408,12 @@ exports.resolve = async (req, res, next) => {
       });
     }
 
-    doubt.status = 'resolved';
-    doubt.resolvedAt = new Date();
-    await doubt.save();
+    doubt = await Doubt.findOneAndUpdate(
+      { _id: doubt._id, status: 'claimed', claimedBy: doubt.claimedBy },
+      { $set: { status: 'resolved', resolvedAt: new Date() } },
+      { new: true, runValidators: true }
+    );
+    if (!doubt) return res.status(409).json({ message: 'This doubt changed before resolution.' });
 
     const event = await awardContribution({
       userId: doubt.claimedBy,
@@ -657,7 +662,7 @@ exports.reopen = async (req, res, next) => {
 /** POST /api/doubts/:id/release — a helper cancels their own claim. */
 exports.releaseClaim = async (req, res, next) => {
   try {
-    const doubt = await Doubt.findById(req.params.id);
+    let doubt = await Doubt.findById(req.params.id);
 
     if (!doubt) {
       return res.status(404).json({ message: 'Doubt not found.' });
@@ -671,10 +676,12 @@ exports.releaseClaim = async (req, res, next) => {
       return res.status(403).json({ message: 'Only the helper who claimed this doubt can cancel the claim.' });
     }
 
-    doubt.status = 'open';
-    doubt.claimedBy = null;
-    doubt.claimedAt = null;
-    await doubt.save();
+    doubt = await Doubt.findOneAndUpdate(
+      { _id: doubt._id, status: 'claimed', claimedBy: req.user._id },
+      { $set: { status: 'open', claimedBy: null, claimedAt: null } },
+      { new: true, runValidators: true }
+    );
+    if (!doubt) return res.status(409).json({ message: 'This claim changed before release.' });
 
     // The claim points go back with the claim; reputation never goes below 0.
     await awardContribution({
@@ -705,7 +712,7 @@ exports.releaseClaim = async (req, res, next) => {
  */
 exports.close = async (req, res, next) => {
   try {
-    const doubt = await Doubt.findById(req.params.id);
+    let doubt = await Doubt.findById(req.params.id);
 
     if (!doubt) {
       return res.status(404).json({ message: 'Doubt not found.' });
@@ -722,12 +729,12 @@ exports.close = async (req, res, next) => {
     const reason = String(req.body.reason || '').trim().slice(0, 300);
     const previousHelper = doubt.claimedBy;
 
-    doubt.status = 'closed';
-    doubt.closedAt = new Date();
-    doubt.closedReason = reason;
-    doubt.claimedBy = null;
-    doubt.claimedAt = null;
-    await doubt.save();
+    doubt = await Doubt.findOneAndUpdate(
+      { _id: doubt._id, status: doubt.status, claimedBy: previousHelper },
+      { $set: { status: 'closed', closedAt: new Date(), closedReason: reason, claimedBy: null, claimedAt: null } },
+      { new: true, runValidators: true }
+    );
+    if (!doubt) return res.status(409).json({ message: 'This doubt changed before closure.' });
 
     if (previousHelper) {
       await safeNotify({
