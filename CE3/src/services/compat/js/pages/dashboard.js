@@ -7,6 +7,7 @@
    ============================================================ */
 
 import * as store from '../store.js';
+import { escapeHtml } from '../../../../utils/html.js';
 import { api } from '../api.js';
 import { createDoubt, validateDoubt, createReply, validateReply, createNotification } from '../models.js';
 import { recordContributionEvent } from '../services/leaderboardService.js';
@@ -487,7 +488,7 @@ function showDoubtDetail(doubtId) {
   if (author) {
     authorHtml = `
       <div class="detail-panel__person">
-        <div class="detail-panel__person-avatar">${author.name.charAt(0).toUpperCase()}</div>
+        <div class="detail-panel__person-avatar">${escapeHtml(author.name.charAt(0).toUpperCase())}</div>
         <div class="detail-panel__person-info">
           <div class="detail-panel__person-name">${escapeHtml(author.name)}</div>
           <div class="detail-panel__person-sub">@${escapeHtml(author.username)} · ${escapeHtml(author.branch || '')} ${author.year ? '· ' + escapeHtml(author.year) + ' Year' : ''}</div>
@@ -501,7 +502,7 @@ function showDoubtDetail(doubtId) {
   if (claimer && doubt.claimedBy) {
     claimerHtml = `
       <div class="detail-panel__person">
-        <div class="detail-panel__person-avatar detail-panel__person-avatar--helper">${claimer.name.charAt(0).toUpperCase()}</div>
+        <div class="detail-panel__person-avatar detail-panel__person-avatar--helper">${escapeHtml(claimer.name.charAt(0).toUpperCase())}</div>
         <div class="detail-panel__person-info">
           <div class="detail-panel__person-name">${escapeHtml(claimer.name)}</div>
           <div class="detail-panel__person-sub">@${escapeHtml(claimer.username)} · ${escapeHtml(claimer.branch || '')}</div>
@@ -1111,7 +1112,7 @@ function renderReplies(doubtId, containerEl) {
     return '<div class="reply-group">'
       + '<div class="reply-card' + bestClass + '" data-reply-id="' + r.id + '">'
       + '<div class="reply-card__header"><div class="reply-card__author">'
-      + '<div class="reply-card__avatar">' + author.name.charAt(0).toUpperCase() + '</div>'
+      + '<div class="reply-card__avatar">' + escapeHtml(author.name.charAt(0).toUpperCase()) + '</div>'
       + '<div class="reply-card__author-info">'
       + '<span class="reply-card__name">' + escapeHtml(author.name) + '</span>'
       + '<span class="reply-card__username">@' + escapeHtml(author.username) + '</span>'
@@ -1510,11 +1511,7 @@ function getTimeAgo(timestamp) {
   return new Date(timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
+
 
 function escapeAttr(str) {
   return String(str ?? '')
@@ -1744,9 +1741,9 @@ function renderNotifications() {
     const timeAgo = getTimeAgo(n.createdAt);
     const readClass = n.read ? '' : 'notif-item--unread';
     const iconMap = { claim: '🎯', resolve: '✅', rate: '⭐', like: '👍', reply: '💬', best_answer: '🏆', session_request: '🎧', session_accepted: '✅', general: '🔔' };
-    const icon = iconMap[n.type] || '🔔';
+    const icon = Object.hasOwn(iconMap, n.type) ? iconMap[n.type] : '🔔';
     return `
-      <div class="notif-item ${readClass}" data-notif-id="${n.id}" data-doubt-id="${n.doubtId || ''}" data-link="${escapeHtml(n.link || '')}">
+      <div class="notif-item ${readClass}" data-notif-id="${escapeHtml(n.id)}" data-doubt-id="${escapeHtml(n.doubtId || '')}" data-link="${escapeHtml(n.link || '')}">
         <span class="notif-item__icon">${icon}</span>
         <div class="notif-item__content">
           <div class="notif-item__text">${escapeHtml(n.message)}</div>

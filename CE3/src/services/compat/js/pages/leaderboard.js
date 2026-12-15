@@ -5,6 +5,7 @@
    ============================================================ */
 
 import * as store from '../store.js';
+import { escapeHtml } from '../../../../utils/html.js';
 import { getLeaderboard, TIMEFRAMES } from '../services/leaderboardService.js';
 
 const currentUser = store.getCurrentUser();
@@ -217,16 +218,11 @@ function getDefaultAvatarSvg(userId, rankHint) {
   return DEFAULT_AVATARS[hashId(userId) % (DEFAULT_AVATARS.length - 3) + 3];
 }
 
-function escapeHtml(str) {
-  if (!str) return '';
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
+
 
 function avatarHtml(user, className, rankHint) {
   if (user && user.avatar) {
-    return `<div class="${className}"><img src="${user.avatar}" alt="" /></div>`;
+    return `<div class="${className}"><img src="${escapeHtml(user.avatar)}" alt="" /></div>`;
   }
   const svg = getDefaultAvatarSvg(user && (user.userId || user.id), rankHint);
   return `<div class="${className} ${className}--default">${svg}</div>`;
@@ -353,7 +349,7 @@ function renderPodiumCard(user, place, rankNum) {
   if (!user) return '';
   let avatar;
   if (user.avatar) {
-    avatar = `<div class="podium-avatar podium-avatar--img"><img src="${user.avatar}" alt="" /></div>`;
+    avatar = `<div class="podium-avatar podium-avatar--img"><img src="${escapeHtml(user.avatar)}" alt="" /></div>`;
   } else {
     const svg = getDefaultAvatarSvg(user.userId || user.id, rankNum);
     avatar = `<div class="podium-avatar">${svg}</div>`;
@@ -433,7 +429,7 @@ function renderRankingsList(rankings) {
       const youTag = isSelf ? '<span class="lb-you-tag">YOU</span>' : '';
 
       return `
-      <div class="${rowClass}" data-user-id="${user.userId}">
+      <div class="${rowClass}" data-user-id="${escapeHtml(user.userId)}">
         <div class="lb-row__check">
           <div class="lb-checkbox ${isSelf ? 'lb-checkbox--checked' : ''}" role="checkbox" aria-checked="${isSelf}"></div>
         </div>
@@ -535,7 +531,7 @@ function initTopbarUser() {
   if (nameEl) nameEl.textContent = currentUser.name || currentUser.username || 'You';
   if (avEl) {
     if (currentUser.avatar) {
-      avEl.innerHTML = `<img src="${currentUser.avatar}" alt="" />`;
+      avEl.innerHTML = `<img src="${escapeHtml(currentUser.avatar)}" alt="" />`;
     } else {
       avEl.innerHTML = getDefaultAvatarSvg(currentUser.id, 0);
     }
@@ -544,7 +540,7 @@ function initTopbarUser() {
     sidebarAvatarLetter.textContent = (currentUser.name || '?').charAt(0).toUpperCase();
   }
   if (sidebarAvatar && currentUser.avatar) {
-    sidebarAvatar.innerHTML = `<img src="${currentUser.avatar}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />`;
+    sidebarAvatar.innerHTML = `<img src="${escapeHtml(currentUser.avatar)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />`;
   }
 }
 

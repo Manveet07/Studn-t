@@ -6,6 +6,7 @@
    ============================================================ */
 
 import * as store from '../store.js';
+import { escapeHtml } from '../../../../utils/html.js';
 import { api } from '../api.js';
 
 // ── DOM Refs ──
@@ -70,11 +71,7 @@ function getNextLevel(score) {
 }
 
 // ── Helpers ──
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = String(str ?? '');
-  return div.innerHTML;
-}
+
 
 function timeAgo(ts) {
   const diff = Date.now() - ts;

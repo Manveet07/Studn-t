@@ -11,6 +11,6 @@ const missing = required.filter(file => !fs.existsSync(path.join(root, file)));
 if (missing.length) { console.error('Missing required files:', missing.join(', ')); process.exit(1); }
 const pkg = require(path.join(root, 'package.json'));
 if (!pkg.scripts || !pkg.scripts.start) { console.error('Missing npm start script'); process.exit(1); }
-require('node:child_process').execFileSync(process.execPath, ['--test', path.join(root, 'scripts', 'verify-local-storage.test.js')], { stdio: 'inherit' });
+require('node:child_process').execFileSync(process.execPath, ['--test', path.join(root, 'scripts', 'verify-local-storage.test.js'), path.join(root, '..', 'src', 'utils', 'html.test.js')], { stdio: 'inherit' });
 console.log('Studnt project structure check passed.');
 console.log('Live MongoDB/Render connectivity must be verified after setting environment variables.');
