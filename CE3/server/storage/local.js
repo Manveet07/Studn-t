@@ -32,14 +32,26 @@ const EXTENSIONS = {
   'application/rtf': '.rtf',
   'application/zip': '.zip',
   'text/csv': '.csv',
-  'text/plain': '.txt'
+  'text/plain': '.txt',
+  'audio/mpeg': '.mp3',
+  'audio/mp4': '.m4a',
+  'audio/wav': '.wav',
+  'audio/x-wav': '.wav',
+  'audio/ogg': '.ogg',
+  'audio/webm': '.webm',
+  'audio/aac': '.aac',
+  'audio/flac': '.flac',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/ogg': '.ogv',
+  'video/quicktime': '.mov',
+  'video/x-msvideo': '.avi',
+  'video/x-matroska': '.mkv'
 };
 
-function extensionFor(mime, originalName = '') {
-  const mapped = EXTENSIONS[String(mime).toLowerCase()];
-  if (mapped) return mapped;
-  const fromName = path.extname(String(originalName)).toLowerCase();
-  return /^\.[a-z0-9]{1,8}$/.test(fromName) ? fromName : '.bin';
+function extensionFor(mime) {
+  const normalized = String(mime).toLowerCase();
+  return Object.hasOwn(EXTENSIONS, normalized) ? EXTENSIONS[normalized] : '.bin';
 }
 
 function publicUrlFor(key) {
@@ -48,11 +60,11 @@ function publicUrlFor(key) {
   return `${base}/uploads/${key}`;
 }
 
-async function saveBuffer(buffer, { mime, originalName } = {}) {
+async function saveBuffer(buffer, { mime } = {}) {
   const now = new Date();
   const month = String(now.getUTCMonth() + 1).padStart(2, '0');
   const folder = `${now.getUTCFullYear()}/${month}`;
-  const key = `${folder}/${crypto.randomUUID()}${extensionFor(mime, originalName)}`;
+  const key = `${folder}/${crypto.randomUUID()}${extensionFor(mime)}`;
 
   await fs.mkdir(path.join(ROOT, folder), { recursive: true });
   await fs.writeFile(path.join(ROOT, key), buffer);

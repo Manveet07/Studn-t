@@ -86,7 +86,14 @@ if (storage.driver === 'gridfs') {
     }
   });
 } else {
-  app.use('/uploads', express.static(storage.rootPath, { maxAge: '7d', fallthrough: true }));
+  app.use('/uploads', express.static(storage.rootPath, {
+    maxAge: '7d',
+    fallthrough: true,
+    setHeaders(res) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+    }
+  }));
 }
 
 app.use((req, res) => res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` }));
