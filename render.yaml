@@ -3,16 +3,19 @@ services:
     name: studnt-api
     runtime: node
     rootDir: CE3/server
-    buildCommand: npm ci
+    buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
     envVars:
+      - key: NODE_VERSION
+        value: "24.x"
       - key: NODE_ENV
         value: production
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET
-        generateValue: true
+        sync: false
       - key: FRONTEND_ORIGIN
         value: https://stud-nt.netlify.app
       - key: STORAGE_DRIVER
