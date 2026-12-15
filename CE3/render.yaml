@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: studnt-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FRONTEND_ORIGIN
+        value: https://stud-nt.netlify.app
+      - key: STORAGE_DRIVER
+        value: gridfs
+      - key: GRIDFS_BUCKET_NAME
+        value: uploads
+      - key: PUBLIC_BASE_URL
+        value: https://studn-t.onrender.com

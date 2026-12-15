@@ -25,6 +25,9 @@ jobs:
       GRIDFS_BUCKET_NAME: uploads
       PUBLIC_BASE_URL: http://127.0.0.1:5000
       PORT: 5000
+    defaults:
+      run:
+        working-directory: CE3
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,8 +35,8 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: |
-            package-lock.json
-            server/package-lock.json
+            CE3/package-lock.json
+            CE3/server/package-lock.json
       - run: npm ci
       - run: npm ci --prefix server
       - run: npm run build
