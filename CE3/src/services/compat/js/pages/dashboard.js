@@ -7,7 +7,7 @@
    ============================================================ */
 
 import * as store from '../store.js';
-import { escapeHtml } from '../../../../utils/html.js';
+import { escapeHtml, safeNotificationUrl } from '../../../../utils/html.js';
 import { api } from '../api.js';
 import { createDoubt, validateDoubt, createReply, validateReply, createNotification } from '../models.js';
 import { recordContributionEvent } from '../services/leaderboardService.js';
@@ -1765,15 +1765,16 @@ function renderNotifications() {
       updateNotifBadge();
 
       // Room invitations open the live room; doubt links open the detail panel.
-      if (link.includes('room.html')) {
-        window.location.href = /^https?:/i.test(link) ? link : link.replace(/^\//, '');
+      const safeLink = safeNotificationUrl(link, window.location.href);
+      if (safeLink?.pathname === '/room.html') {
+        window.location.href = safeLink.href;
         return;
       }
 
       if (doubtId) {
         showDoubtDetail(doubtId);
-      } else if (link.includes('doubt=')) {
-        const target = new URL(link, window.location.href).searchParams.get('doubt');
+      } else if (safeLink?.searchParams.has('doubt')) {
+        const target = safeLink.searchParams.get('doubt');
         if (target) showDoubtDetail(target);
       }
 
