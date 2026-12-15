@@ -2,6 +2,15 @@
 const Reply = require('../models/Reply');
 const ContributionEvent = require('../models/ContributionEvent');
 const User = require('../models/User');
+const { notifyUser } = require('../services/notify');
+
+async function notifyReplyAuthor(reply, actor, type, message) {
+  if (String(reply.author) === String(actor._id)) return;
+  try {
+    const doubtId = reply.doubt?._id || reply.doubt;
+    await notifyUser({ recipient: reply.author, actor: actor._id, type, message, relatedDoubt: doubtId, link: `dashboard.html?doubt=${doubtId}` });
+  } catch (error) { console.warn('Could not notify reply author:', error.message); }
+}
 
 const VOTE_POINTS = {
   like: 1,
@@ -119,6 +128,8 @@ exports.vote = async (req, res, next) => {
       );
     }
 
+    if (vote === 'like' && targetIndex < 0) await notifyReplyAuthor(reply, req.user, 'like', `${req.user.name} liked your reply.`);
+
     res.json({
       message: 'Vote updated successfully.',
       reply,
@@ -190,6 +201,8 @@ exports.markBestAnswer = async (req, res, next) => {
     });
 
     await updateUserPoints(reply.author, points);
+
+    await notifyReplyAuthor(reply, req.user, 'best_answer', `${req.user.name} selected your reply as the best answer.`);
 
     res.json({
       message: 'Best answer selected successfully.',

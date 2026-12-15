@@ -66,6 +66,9 @@ async function main() {
   const helper = await login('helperone');
   const outsider = await login('outsider1');
 
+  const forged = await call('/notifications', { method: 'POST', token: outsider.token, body: { recipientId: asker.id, type: 'general', message: 'forged' } });
+  check('arbitrary client notification refused', forged.status === 403);
+
   // 1. A co-code doubt to attach the session to.
   const created = await call('/doubts', {
     method: 'POST',
@@ -91,6 +94,8 @@ async function main() {
   if (!raceId) throw new Error('Missing race fixture.');
   const claims = await Promise.all([helper, outsider].map(user => call('/doubts/' + raceId + '/claim', { method: 'POST', token: user.token, body: {} })));
   check('only one simultaneous claim succeeds', claims.map(r => r.status).sort().join(',') === '200,409');
+  const alerts = await call('/notifications', { token: asker.token });
+  check('server produces exactly one claim notification', (alerts.data.notifications || []).filter(n => n.type === 'claim' && String(n.relatedDoubt) === raceId).length === 1);
   const resolutions = await Promise.all([1, 2].map(() => call('/doubts/' + raceId + '/resolve', { method: 'POST', token: asker.token, body: {} })));
   check('only one simultaneous resolution succeeds', resolutions.map(r => r.status).sort().join(',') === '200,409');
 

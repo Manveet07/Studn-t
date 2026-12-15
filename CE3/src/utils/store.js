@@ -158,17 +158,7 @@ export function getUnreadCount(userId) {
 }
 
 export function addNotification(userId, notification) {
-  // Persist notification to MongoDB when the recipient is a real API user.
-  // Do not block the existing UI cache while the request completes.
-  if (notification && notification.message && userId && !notification._fromServer) {
-    api.createNotification({
-      recipientId: userId,
-      type: notification.type || 'general',
-      message: notification.message,
-      relatedDoubt: notification.doubtId || null,
-      link: notification.doubtId ? `dashboard.html?doubt=${encodeURIComponent(notification.doubtId)}` : ''
-    }).catch((error) => console.warn('Could not persist notification:', error.message));
-  }
+  // Local cache only. The backend creates notifications from verified actions.
   const users = getUsers();
   const idx = users.findIndex((u) => u.id === userId);
   if (idx === -1) return;
