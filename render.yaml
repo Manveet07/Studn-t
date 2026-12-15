@@ -3,7 +3,7 @@ services:
     name: studnt-api
     runtime: node
     rootDir: CE3/server
-    buildCommand: npm install
+    buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
